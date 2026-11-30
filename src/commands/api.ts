@@ -78,31 +78,42 @@ function invalidJsonPosition(text: string): number {
       } else if (!next(/[^\x00-\x1f]/)) return false;
     }
   };
-  const list = (close: string, item: () => boolean): boolean => {
-    i++;
-    if (eat(close)) return true;
-    do {
-      if (!item()) return false;
-    } while (eat(","));
-    return eat(close);
-  };
-  const member = (): boolean => {
-    skip();
-    return text[i] === '"' && string() && eat(":") && value();
-  };
-  const value = (): boolean => {
-    skip();
+  const scalar = (): boolean => {
     const char = text[i];
-    if (char === "{") return list("}", member);
-    if (char === "[") return list("]", value);
     if (char === '"') return string();
     if (char === "t") return word("true");
     if (char === "f") return word("false");
     if (char === "n") return word("null");
     return number();
   };
-  if (value()) skip();
-  return i;
+  const closes: string[] = [];
+  for (;;) {
+    skip();
+    if (closes.at(-1) === "}") {
+      if (text[i] !== '"' || !string() || !eat(":")) return i;
+      skip();
+    }
+    const char = text[i];
+    if (char === "{" || char === "[") {
+      i++;
+      const close = char === "{" ? "}" : "]";
+      if (!eat(close)) {
+        closes.push(close);
+        continue;
+      }
+    } else if (!scalar()) {
+      return i;
+    }
+    while (closes.length) {
+      if (eat(",")) break;
+      if (!eat(closes.at(-1)!)) return i;
+      closes.pop();
+    }
+    if (!closes.length) {
+      skip();
+      return i;
+    }
+  }
 }
 
 function parseJsonBody(text: string): unknown {
@@ -110,7 +121,7 @@ function parseJsonBody(text: string): unknown {
     return JSON.parse(text);
   } catch {
     const position = invalidJsonPosition(text);
-    const lines = text.slice(0, position).split("\n");
+    const lines = text.slice(0, position).split(/\r\n|\r|\n/);
     const found = position < text.length ? `'${text[position]}'` : "end of input";
     throw new AxiError(
       `--body is not valid JSON at position ${position} (line ${lines.length} column ${lines.at(-1)!.length + 1}): unexpected ${found}`,
@@ -123,13 +134,15 @@ function parseJsonBody(text: string): unknown {
   }
 }
 
-function selectFields(payload: unknown, fields: string[] | undefined): unknown {
+function selectFields(payload: unknown, fields: string[] | undefined, continuationToken?: string): unknown {
+  if (!fields?.length) return payload;
   const pick = (item: unknown): unknown => item !== null && typeof item === "object" && !Array.isArray(item)
     ? pickFields([item as Record<string, unknown>], fields)[0] : item;
   if (Array.isArray(payload)) return payload.map(pick);
   const value = (payload as { value?: unknown } | null)?.value;
   if (Array.isArray(value)) return { ...(payload as object), value: value.map(pick) };
-  return pick(payload);
+  const projected = pick(payload);
+  return continuationToken === undefined ? projected : { ...(projected as object), continuationToken };
 }
 
 export async function apiCommand(argv: string[]): Promise<Record<string, unknown>> {
@@ -173,6 +186,15 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
     path = apiUrl.path;
   }
 
+  let body: unknown;
+  const rawBody = flagString(args, "body");
+  if (rawBody !== undefined) {
+    if (flagString(args, "input") !== undefined) {
+      throw new AxiError("--input and --body cannot be combined", "VALIDATION_ERROR");
+    }
+    body = parseJsonBody(rawBody);
+  }
+
   const profile = apiUrl
     ? resolveProfile({
         config: flagString(args, "config"),
@@ -204,23 +226,17 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
   const apiVersion = flagString(args, "api-version");
   if (apiUrl && apiVersion !== undefined) setQuery("api-version", apiVersion, "api-version");
 
-  let body: unknown;
-  const rawBody = flagString(args, "body");
-  const input = flagString(args, "input");
-  if (input !== undefined && rawBody !== undefined) {
-    throw new AxiError("--input and --body cannot be combined", "VALIDATION_ERROR");
-  }
-  const stdinBody = rawBody === undefined && input === undefined ? await readStdinIfPiped() : undefined;
-  if (rawBody !== undefined) {
-    body = parseJsonBody(rawBody);
-  } else if (input !== undefined) {
-    try {
-      body = await readFile(input);
-    } catch {
-      throw new AxiError("cannot read --input file", "VALIDATION_ERROR");
+  if (rawBody === undefined) {
+    const input = flagString(args, "input");
+    if (input !== undefined) {
+      try {
+        body = await readFile(input);
+      } catch {
+        throw new AxiError("cannot read --input file", "VALIDATION_ERROR");
+      }
+    } else {
+      body = await readStdinIfPiped();
     }
-  } else if (stdinBody !== undefined) {
-    body = stdinBody;
   }
 
   let contentType: string | undefined;
@@ -252,7 +268,7 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
     throw new AxiError("--paginate requires GET with a JSON response and no body", "VALIDATION_ERROR");
   }
   const fields = flagList(args, "fields");
-  if (fields?.length && (options.method === "HEAD" || options.raw)) {
+  if (fields !== undefined && (options.method === "HEAD" || options.raw)) {
     throw new AxiError("--fields requires a JSON response", "VALIDATION_ERROR", [
       "Remove --fields, or drop --raw and use a method other than HEAD",
     ]);
@@ -272,10 +288,11 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
       return { request: { method: options.method, url }, headers: Object.fromEntries(responseHeaders) };
     }
     if (!paginate) break;
-    pages.push(selectFields(result, fields));
     const bodyToken = result && typeof result === "object" && "continuationToken" in result
       ? (result as { continuationToken: unknown }).continuationToken : undefined;
-    token = responseHeaders.get("x-ms-continuationtoken") || (typeof bodyToken === "string" ? bodyToken : null);
+    const continuationToken = typeof bodyToken === "string" ? bodyToken : undefined;
+    pages.push(selectFields(result, fields, continuationToken));
+    token = responseHeaders.get("x-ms-continuationtoken") || (continuationToken ?? null);
     if (token) {
       if (seen.has(token)) throw new AxiError("pagination returned a repeated continuation token", "API_ERROR");
       seen.add(token);

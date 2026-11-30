@@ -3,7 +3,6 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { decode } from "@toon-format/toon";
 import { expect, it } from "vitest";
-import { COMMAND_HELP } from "../src/help.js";
 
 function run(fixture: string, ...argv: string[]) {
   return spawnSync(process.execPath, [
@@ -37,5 +36,5 @@ it("reports an invalid JSON body with its position without a network request (is
 it("shows api help for a method and path with --help (issue #23)", () => {
   const result = run("no-network.ts", "api", "POST", "_apis/distributedtask/environments", "--help");
   expect(result.status, result.stdout + result.stderr).toBe(0);
-  expect(result.stdout).toContain(COMMAND_HELP.api);
+  expect(result.stdout).toContain("ado-axi api [GET|HEAD|POST|PATCH|PUT|DELETE] <path|url>");
 });
