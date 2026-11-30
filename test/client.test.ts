@@ -59,14 +59,31 @@ describe("response parsing", () => {
       code: "AUTH_REQUIRED",
     });
   });
+
+  it("preserves JSON, raw logs, and binary content that quote the sign-in title", async () => {
+    process.env.EXAMPLE_PAT = "secret";
+    const content = "<title>Azure DevOps Services | Sign In</title>";
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ content }))
+      .mockResolvedValueOnce(new Response(content, { headers: { "content-type": "text/plain" } }))
+      .mockResolvedValueOnce(new Response(new TextEncoder().encode(content), { headers: { "content-type": "application/octet-stream" } }));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(request(profile, { path: "_apis/wiki/wikis/docs/pages" })).resolves.toEqual({ content });
+    await expect(request(profile, { path: "_apis/build/builds/1/logs/1", raw: true })).resolves.toBe(content);
+    await expect(request(profile, { path: "_apis/wit/attachments/1", binaryMaxBytes: 1024 }))
+      .resolves.toEqual(Buffer.from(content));
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe("unknown API paths (#22)", () => {
-  const signInPage = "<html><head><title>Azure DevOps Services | Sign In</title></head></html>";
+  const signInPage = '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">\n'
+    + '<html lang="en-US"><head><title>\n Azure DevOps Services | Sign In\n</title></head></html>';
 
   function serveSignInExceptCredentialCheck(): void {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => url.startsWith("https://dev.azure.com/example-org/_apis/connectionData?")
-      ? Response.json({ authenticatedUser: { providerDisplayName: "Example User" } })
+      ? Response.json({ authenticatedUser: { descriptor: "Microsoft.IdentityModel.Claims.ClaimsIdentity;example-user" } })
       : new Response(signInPage, { headers: { "content-type": "text/html" } })));
   }
 
@@ -80,23 +97,86 @@ describe("unknown API paths (#22)", () => {
     });
   });
 
-  it("reports a 404 for a path without _apis/ as NOT_FOUND with the _apis/ hint", async () => {
+  it.each([
+    ["pipelines", signInPage],
+    ["_apis/nope/nothing", "Route does not exist"],
+  ])("reports a 404 for %s as NOT_FOUND with the _apis/ hint", async (path, body) => {
     process.env.EXAMPLE_PAT = "secret";
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("Page not found", { status: 404 })));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 404 })));
 
-    await expect(request(profile, { path: "pipelines", project: profile.project })).rejects.toMatchObject({
+    await expect(request(profile, { path, project: profile.project })).rejects.toMatchObject({
       code: "NOT_FOUND",
       suggestions: expect.arrayContaining([expect.stringContaining("paths start with _apis/")]),
     });
   });
 
-  it("keeps a real 401 on a path without _apis/ as AUTH_REQUIRED", async () => {
+  it("keeps project guidance when Azure identifies a missing project", async () => {
     process.env.EXAMPLE_PAT = "secret";
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      message: "TF200016: The following project does not exist: Example Project.",
+    }, { status: 404 })));
+
+    await expect(request(profile, { path: "_apis/pipelines", project: profile.project })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      suggestions: expect.arrayContaining([expect.stringContaining("Project 'Example Project' was not found")]),
+    });
+  });
+
+  it.each([
+    [401, "AUTH_REQUIRED"],
+    [403, "FORBIDDEN"],
+    [404, "NOT_FOUND"],
+  ])("uses HTTP %i even with a sign-in body in JSON and binary modes", async (status, code) => {
+    process.env.EXAMPLE_PAT = "secret";
+    const fetch = vi.fn(async () => new Response(signInPage, { status, headers: { "content-type": "text/html" } }));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(request(profile, { path: "pipelines" })).rejects.toMatchObject({ code });
+    await expect(request(profile, { path: "pipelines", binaryMaxBytes: 1024 })).rejects.toMatchObject({ code });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    "System:PublicAccess",
+    "System:PublicAccess;aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+  ])("keeps AUTH_REQUIRED for the anonymous identity %s", async (descriptor) => {
+    process.env.EXAMPLE_PAT = "secret";
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response(signInPage, { headers: { "content-type": "text/html" } }))
+      .mockResolvedValueOnce(Response.json({ authenticatedUser: { descriptor } })));
 
     await expect(request(profile, { path: "pipelines", project: profile.project })).rejects.toMatchObject({
       code: "AUTH_REQUIRED",
     });
+  });
+
+  it.each([
+    "_apis/connectionData",
+    "/_apis/connectionData?api-version=7.1-preview",
+    "_apis/%63onnectiondata/",
+  ])("does not probe again when the request already targets %s", async (path) => {
+    process.env.EXAMPLE_PAT = "secret";
+    const fetch = vi.fn(async () => new Response(signInPage, { headers: { "content-type": "text/html" } }));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(request(profile, { path })).rejects.toMatchObject({ code: "AUTH_REQUIRED" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves cancellation during the credential probe", async () => {
+    process.env.EXAMPLE_PAT = "secret";
+    const controller = new AbortController();
+    const reason = new Error("credential probe cancelled");
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response(signInPage, { headers: { "content-type": "text/html" } }))
+      .mockImplementationOnce(async (_url: string, options: RequestInit) => {
+        expect(options.signal).toBe(controller.signal);
+        controller.abort(reason);
+        options.signal?.throwIfAborted();
+      }));
+
+    await expect(request(profile, { path: "pipelines", signal: controller.signal }))
+      .rejects.toBe(reason);
   });
 });
 

@@ -60,10 +60,19 @@ export async function request<T = unknown>(
   const credential = await (options.signal
     ? resolveCredential(profile, options.signal)
     : resolveCredential(profile));
+  return requestWithCredential<T>(profile, options, url, credential.header);
+}
+
+async function requestWithCredential<T>(
+  profile: ResolvedProfile,
+  options: RequestOptions,
+  url: string,
+  authorization: string,
+): Promise<T> {
   options.signal?.throwIfAborted();
   const method = (options.method ?? "GET").toUpperCase();
   const headers: Record<string, string> = {
-    Authorization: credential.header,
+    Authorization: authorization,
     Accept: options.accept ?? "application/json",
     "User-Agent": "ado-axi",
   };
@@ -93,12 +102,27 @@ export async function request<T = unknown>(
     );
   }
 
+  if (!response.ok) {
+    let text = "";
+    if (options.binaryMaxBytes === undefined) {
+      text = await response.text();
+    } else {
+      await response.body?.cancel();
+      if (![401, 403, 404].includes(response.status)) {
+        options.signal?.throwIfAborted();
+        throw new AxiError(`attachment download failed (HTTP ${response.status})`, "API_ERROR");
+      }
+    }
+    options.signal?.throwIfAborted();
+    throw translateError(response, text, profile, url);
+  }
+  if (isSignInRedirect(response)) {
+    await response.body?.cancel();
+    throw await signInPageError(profile, options, url, authorization);
+  }
+
   let binary: Buffer | undefined;
   if (options.binaryMaxBytes !== undefined) {
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new AxiError(`attachment download failed (HTTP ${response.status})`, "API_ERROR");
-    }
     const max = options.binaryMaxBytes;
     const chunks: Uint8Array[] = [];
     let size = 0;
@@ -121,13 +145,13 @@ export async function request<T = unknown>(
     }
     binary = Buffer.concat(chunks, size);
   }
-  const text = binary === undefined ? await response.text() : binary.toString("utf8");
+  const isHtml = /^text\/html\s*(?:;|$)/i.test(response.headers.get("content-type") ?? "");
+  const text = binary === undefined ? await response.text() : isHtml ? binary.toString("utf8") : "";
   options.signal?.throwIfAborted();
-  if (!response.ok) throw translateError(response, text, profile, url, options.path);
-  options.onHeaders?.(response.headers);
-  if (/<title>[\s\S]*Azure DevOps Services \| Sign In/i.test(text)) {
-    throw await signInPageError(profile, options, url);
+  if (isHtml && isSignInDocument(text)) {
+    throw await signInPageError(profile, options, url, authorization);
   }
+  options.onHeaders?.(response.headers);
   if (binary !== undefined) return binary as unknown as T;
   if (options.raw) return text as unknown as T;
   if (!text) return undefined as unknown as T;
@@ -142,23 +166,56 @@ export async function request<T = unknown>(
   }
 }
 
+function isSignInRedirect(response: Response): boolean {
+  if (!response.redirected) return false;
+  const { protocol, hostname, pathname } = new URL(response.url);
+  return protocol === "https:"
+    && (hostname === ADO_HOSTS.dev || hostname.endsWith(".dev.azure.com") || hostname.endsWith(".visualstudio.com"))
+    && /^\/(?:[^/]+\/)?_signin\/?$/i.test(pathname);
+}
+
+function isSignInDocument(text: string): boolean {
+  return /^\s*(?:<!doctype\s+html\b[^>]*>\s*)?(?:<html\b[^>]*>\s*)?(?:<head\b[^>]*>\s*(?:<(?:meta|link|base)\b[^>]*>\s*)*)?<title\b[^>]*>\s*Azure DevOps Services \| Sign In\s*<\/title\s*>/i.test(text);
+}
+
 async function signInPageError(
   profile: ResolvedProfile,
   options: RequestOptions,
   url: string,
+  authorization: string,
 ): Promise<AxiError> {
-  const authError = translateError(new Response(null, { status: 401 }), "", profile, url, options.path);
-  const isCredentialCheck = options.path === CREDENTIAL_CHECK_PATH && !options.project && (options.host ?? "dev") === "dev";
-  if (isCredentialCheck) return authError;
+  options.signal?.throwIfAborted();
+  const probe = { path: CREDENTIAL_CHECK_PATH, apiVersion: "7.1-preview", signal: options.signal };
+  const probeUrl = buildUrl(profile, probe);
+  const endpoint = new URL(url);
+  const probeEndpoint = new URL(probeUrl);
+  if (endpoint.origin === probeEndpoint.origin
+    && decodeURIComponent(endpoint.pathname).replace(/\/$/, "").toLowerCase() === probeEndpoint.pathname.toLowerCase()) {
+    return authRequired(profile);
+  }
+  let data: { authenticatedUser?: { descriptor?: string } } | undefined;
   try {
-    await request(profile, { path: CREDENTIAL_CHECK_PATH, apiVersion: "7.1-preview", signal: options.signal });
+    data = await requestWithCredential(profile, probe, probeUrl, authorization);
   } catch {
     options.signal?.throwIfAborted();
-    return authError;
+    return authRequired(profile);
   }
-  return new AxiError(`not found: ${new URL(url).pathname}`, "NOT_FOUND", [
+  const descriptor = data?.authenticatedUser?.descriptor;
+  if (typeof descriptor !== "string" || !descriptor.trim() || /^System:PublicAccess(?:;|$)/i.test(descriptor.trim())) {
+    return authRequired(profile);
+  }
+  return new AxiError(`not found: ${endpoint.pathname}`, "NOT_FOUND", [
     `Azure DevOps answered with a sign-in page although the credential works for org '${profile.org}', so this path is not a REST API route`,
     API_PATH_HINT,
+  ]);
+}
+
+function authRequired(profile: ResolvedProfile): AxiError {
+  return new AxiError(`not authorized for org '${profile.org}'`, "AUTH_REQUIRED", [
+    profile.auth === "pat"
+      ? `The PAT in $${profile.patEnv ?? "ADO_AXI_PAT"} is missing, expired, or lacks scope`
+      : "Run `az login` - the Azure CLI token was rejected or expired",
+    "Run `ado-axi doctor` to verify authentication for this profile",
   ]);
 }
 
@@ -167,8 +224,8 @@ function translateError(
   text: string,
   profile: ResolvedProfile,
   url: string,
-  requestPath: string,
 ): AxiError {
+  if (response.status === 401) return authRequired(profile);
   let message = text.slice(0, 400);
   let typeKey: string | undefined;
   try {
@@ -181,14 +238,6 @@ function translateError(
 
   const path = new URL(url).pathname;
 
-  if (response.status === 401 || /Azure DevOps Services \| Sign In/i.test(text)) {
-    return new AxiError(`not authorized for org '${profile.org}'`, "AUTH_REQUIRED", [
-      profile.auth === "pat"
-        ? `The PAT in $${profile.patEnv ?? "ADO_AXI_PAT"} is missing, expired, or lacks scope`
-        : "Run `az login` — the Azure CLI token was rejected or expired",
-      "Run `ado-axi doctor` to verify authentication for this profile",
-    ]);
-  }
   if (response.status === 403) {
     return new AxiError(`access denied: ${message}`, "FORBIDDEN", [
       "The identity is authenticated but lacks permission for this resource",
@@ -196,18 +245,15 @@ function translateError(
     ]);
   }
   if (response.status === 404) {
-    if (!/^\/*_apis\//i.test(requestPath)) {
+    const wrongProject = typeKey === "ProjectDoesNotExistException"
+      || /\bTF200016\b|\bthe following project does not exist\b/i.test(message);
+    if (!wrongProject) {
       return new AxiError(`not found: ${path}`, "NOT_FOUND", [message, API_PATH_HINT]);
     }
-    const wrongProject = /TF200016|does not exist/i.test(message);
     return new AxiError(`not found: ${path}`, "NOT_FOUND", [
       message,
-      wrongProject
-        ? `Project '${profile.project ?? ""}' was not found in org '${profile.org}' — pass --org <org> or use a profile that points at the right org`
-        : "Check the org, project, id, and repository name",
-      wrongProject
-        ? "Run `ado-axi config list` to see configured orgs and profiles"
-        : "Run `ado-axi project list` to see available projects",
+      `Project '${profile.project ?? ""}' was not found in org '${profile.org}' - pass --org <org> or use a profile that points at the right org`,
+      "Run `ado-axi config list` to see configured orgs and profiles",
     ]);
   }
   if (response.status === 400) {
