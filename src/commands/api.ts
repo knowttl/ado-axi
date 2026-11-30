@@ -122,7 +122,8 @@ function parseJsonBody(text: string): unknown {
   } catch {
     const position = invalidJsonPosition(text);
     const lines = text.slice(0, position).split(/\r\n|\r|\n/);
-    const found = position < text.length ? `'${text[position]}'` : "end of input";
+    const codePoint = text.codePointAt(position);
+    const found = codePoint === undefined ? "end of input" : `'${String.fromCodePoint(codePoint)}'`;
     throw new AxiError(
       `--body is not valid JSON at position ${position} (line ${lines.length} column ${lines.at(-1)!.length + 1}): unexpected ${found}`,
       "VALIDATION_ERROR",

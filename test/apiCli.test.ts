@@ -24,11 +24,14 @@ it("applies --fields to api output (issue #23)", () => {
   });
 });
 
-it("reports an invalid JSON body with its position without a network request (issue #23)", () => {
-  const result = run("no-network.ts", "api", "_apis/distributedtask/environments", "--method", "POST", "--body", "notjson");
+it.each([
+  ["notjson", "--body is not valid JSON at position 1 (line 1 column 2): unexpected 'o'"],
+  ['{"😀":😀}', "--body is not valid JSON at position 6 (line 1 column 7): unexpected '😀'"],
+])("reports invalid JSON %s with its position without a network request (issue #23)", (body, error) => {
+  const result = run("no-network.ts", "api", "_apis/distributedtask/environments", "--method", "POST", "--body", body);
   expect(result.status, result.stdout + result.stderr).toBe(2);
   expect(decode(result.stdout)).toMatchObject({
-    error: "--body is not valid JSON at position 1 (line 1 column 2): unexpected 'o'",
+    error,
     code: "VALIDATION_ERROR",
   });
 });
