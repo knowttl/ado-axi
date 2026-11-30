@@ -190,10 +190,15 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
     path = apiUrl.path;
   }
 
-  let body: unknown;
   const rawBody = flagString(args, "body");
+  const input = flagString(args, "input");
+  const inferFromStdin = method === undefined && rawBody === undefined && input === undefined;
+  let body: unknown = inferFromStdin ? await readStdinIfPiped() : undefined;
+  method ??= rawBody !== undefined || input !== undefined || body !== undefined ? "POST" : "GET";
+  assertNotReadOnly(!["GET", "HEAD", "OPTIONS"].includes(method));
+
   if (rawBody !== undefined) {
-    if (flagString(args, "input") !== undefined) {
+    if (input !== undefined) {
       throw new AxiError("--input and --body cannot be combined", "VALIDATION_ERROR");
     }
     body = parseJsonBody(rawBody);
@@ -239,14 +244,13 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
   if (apiUrl && apiVersion !== undefined) setQuery("api-version", apiVersion, "api-version");
 
   if (rawBody === undefined) {
-    const input = flagString(args, "input");
     if (input !== undefined) {
       try {
         body = await readFile(input);
       } catch {
         throw new AxiError("cannot read --input file", "VALIDATION_ERROR");
       }
-    } else {
+    } else if (!inferFromStdin) {
       body = await readStdinIfPiped();
     }
   }
@@ -263,7 +267,7 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
   }
 
   const options = {
-    method: method ?? (body !== undefined ? "POST" : "GET"),
+    method,
     path,
     project: flagBool(args, "no-project") ? undefined : profile.project,
     query,
@@ -274,7 +278,6 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
     raw,
   };
 
-  assertNotReadOnly(!["GET", "HEAD", "OPTIONS"].includes(options.method));
   const paginate = flagBool(args, "paginate");
   if (paginate && (options.method !== "GET" || options.raw || body !== undefined)) {
     throw new AxiError("--paginate requires GET with a JSON response and no body", "VALIDATION_ERROR");

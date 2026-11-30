@@ -31,7 +31,7 @@ numbers against your own organization.
 
 | Interface | Context (Turn 0) | Output | Measured payload | Write Safety | Guidance |
 |---|---|---|---|---|---|
-| **`ado-axi`** | Skill frontmatter always; body loaded on demand (see [recorded surface measurements](BENCHMARK.md#tool-surface-benchmark)) | **TOON** | **-94.5%** vs raw REST JSON (-90.0% mean per scenario) | ✅ **Opt-in writes; idempotent + CAS guards; no policy bypass** | Structured hints (`help[]`) |
+| **`ado-axi`** | Skill frontmatter always; body loaded on demand (see [recorded surface measurements](BENCHMARK.md#tool-surface-benchmark)) | **TOON** | **-94.5%** vs raw REST JSON (-90.0% mean per scenario) | ✅ **Dedicated commands have opt-in writes, idempotency and CAS guards, and no policy bypass** | Structured hints (`help[]`) |
 | **Raw CLI** (`az devops`) | ~0 tokens | JSON / ASCII | Baseline (full REST payloads, slow startup) | ❌ Direct mutations | Human text / exit codes |
 | **Azure DevOps MCP** | **16,356 tokens** (40 tool schemas, v2.10.0) | JSON-RPC | Highest overhead (full schemas resent every turn) | Varies | Schema validation errors |
 
@@ -98,7 +98,8 @@ ado-axi doctor
 
 ## Use
 
-For the mutating examples below, first enable writes as described in [Behavior](#behavior).
+For the dedicated write commands below, first enable writes as described in [Behavior](#behavior).
+The raw `api` attachment upload examples need no write enablement.
 
 ```sh
 ado-axi                                   # dashboard: your work items, active project PRs, recent runs
@@ -199,7 +200,7 @@ Unknown aliases and API-rejected reference names produce errors.
 - **Wiki administration (TD-065 slice 4 of 4).** List wikis and read/create/update pages with content previews and ETag update guards.
   Reads work with writes disabled; page create/update require `ADO_AXI_WRITES=1`.
   See [wiki commands](https://github.com/knowttl/ado-axi/blob/main/doc/wiki.md) for content files, explicit ETag checks, and page content output.
-- **BREAKING CHANGE: writes default off.** Set `ADO_AXI_WRITES=1` to enable work-item, PR, pipeline, repository, policy, and wiki mutations, `ref create|delete`, and `config init|add`.
+- **BREAKING CHANGE: dedicated writes default off.** Set `ADO_AXI_WRITES=1` to enable work-item, PR, pipeline, repository, policy, and wiki mutations, `ref create|delete`, and `config init|add`.
   Without that exact value, the CLI refuses these commands before any request or local write with code `WRITES_DISABLED` and an enablement hint.
   Raw `api` requests send every method without enablement, including implicit POST from a body or piped stdin.
   Native read commands, including WIQL queries, and help remain available without enablement.

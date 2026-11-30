@@ -61,7 +61,7 @@ const AUDIT_HELP: Record<string, string[]> = {
 };
 
 export const TOP_LEVEL_HELP = [
-  "Writes default off: set ADO_AXI_WRITES=1 to enable mutations (including config init|add). Raw api sends any method without enablement. Set ADO_AXI_READ_ONLY=1 to refuse every write, including raw api. Reads and help remain available.",
+  "Dedicated write commands require ADO_AXI_WRITES=1 (including config init|add). Raw api sends any method without enablement. Set ADO_AXI_READ_ONLY=1 to refuse every write, including raw api. Reads and help remain available.",
   "ado-axi                                  # dashboard: your work items, project-active PRs, recent runs",
   "ado-axi work-item list                   # open work items (WIQL under the hood)",
   "ado-axi work-item get <id>               # detail view [--comments] [--full]",

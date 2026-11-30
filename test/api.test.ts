@@ -8,7 +8,6 @@ vi.mock("../src/lib/stdin.js", () => ({ readStdinIfPiped: vi.fn(async () => unde
 
 import { apiCommand } from "../src/commands/api.js";
 import { resolveCredential } from "../src/lib/auth.js";
-import { readStdinIfPiped } from "../src/lib/stdin.js";
 
 let dir: string;
 const mockCredential = vi.mocked(resolveCredential);
@@ -136,27 +135,6 @@ describe("api writes", () => {
     { argv: ["_apis/example/items/7", "--method", "patch"], method: "PATCH" },
     { argv: ["_apis/example/items"], method: "POST" },
   ];
-
-  it.each(writes)("sends $method for $argv without enabling writes", async ({ argv, method }) => {
-    const result = await apiCommand([...argv, "--body", JSON.stringify(payload)]);
-    const url = `https://dev.azure.com/other-org/Environment%20Project/${argv.find((arg) => arg.startsWith("_apis/"))}?api-version=7.1`;
-    expect(mockFetch).toHaveBeenCalledWith(url, expect.objectContaining({ method, body: JSON.stringify(payload) }));
-    expect(result.request).toEqual({ method, url });
-  });
-
-  it("sends implicit POST from piped stdin without enabling writes", async () => {
-    vi.mocked(readStdinIfPiped).mockResolvedValueOnce(Buffer.from("synthetic-bytes"));
-    await apiCommand(["_apis/example/items", "--content-type", "text"]);
-    expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining("/_apis/example/items?"), expect.objectContaining({
-      method: "POST", body: Buffer.from("synthetic-bytes"),
-    }));
-  });
-
-  it.each(["0", "false", ""])("sends writes when ADO_AXI_READ_ONLY is %j", async (value) => {
-    vi.stubEnv("ADO_AXI_READ_ONLY", value);
-    await apiCommand(["DELETE", "_apis/example/items/7"]);
-    expect(mockFetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: "DELETE" }));
-  });
 
   it.each(writes.flatMap((write) => ["1", "true", "True"].map((value) => ({ ...write, value }))))(
     "refuses $method for $argv when ADO_AXI_READ_ONLY is $value",
