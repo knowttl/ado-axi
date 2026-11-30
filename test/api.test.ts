@@ -26,7 +26,8 @@ beforeEach(() => {
   vi.stubEnv("ADO_AXI_CONFIG", file);
   vi.stubEnv("ADO_AXI_ORG", "other-org");
   vi.stubEnv("ADO_AXI_PROJECT", "Environment Project");
-  vi.stubEnv("ADO_AXI_WRITES", "1");
+  vi.stubEnv("ADO_AXI_WRITES", undefined);
+  vi.stubEnv("ADO_AXI_READ_ONLY", undefined);
   mockCredential.mockClear();
   mockFetch.mockReset();
   mockFetch.mockResolvedValue(new Response(JSON.stringify({ value: [] }), { status: 200 }));
@@ -120,6 +121,37 @@ describe("api URL validation", () => {
   ])("rejects unsafe or malformed input %s locally", async (input) => {
     await expect(apiCommand([input])).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     expect(mockCredential).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("api writes", () => {
+  const payload = { name: "synthetic" };
+  const writes = [
+    { argv: ["POST", "_apis/example/items"], method: "POST" },
+    { argv: ["PATCH", "_apis/example/items/7"], method: "PATCH" },
+    { argv: ["PUT", "_apis/example/items/7"], method: "PUT" },
+    { argv: ["DELETE", "_apis/example/items/7"], method: "DELETE" },
+    { argv: ["_apis/example/items/7", "--method", "patch"], method: "PATCH" },
+    { argv: ["_apis/example/items"], method: "POST" },
+  ];
+
+  it.each(writes.flatMap((write) => ["1", "true", "True"].map((value) => ({ ...write, value }))))(
+    "refuses $method for $argv when ADO_AXI_READ_ONLY is $value",
+    async ({ argv, value }) => {
+      vi.stubEnv("ADO_AXI_READ_ONLY", value);
+      vi.stubEnv("ADO_AXI_WRITES", "1");
+      await expect(apiCommand([...argv, "--body", JSON.stringify(payload)])).rejects.toMatchObject({
+        code: "READ_ONLY", message: "writes are refused in read-only mode",
+      });
+      expect(mockCredential).not.toHaveBeenCalled();
+      expect(mockFetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects an unrecognised ADO_AXI_READ_ONLY value before sending a write", async () => {
+    vi.stubEnv("ADO_AXI_READ_ONLY", "yes");
+    await expect(apiCommand(["POST", "_apis/example/items"])).rejects.toMatchObject({ code: "CONFIG_INVALID" });
     expect(mockFetch).not.toHaveBeenCalled();
   });
 });

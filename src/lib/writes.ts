@@ -2,11 +2,26 @@ import { AxiError } from "axi-sdk-js";
 import { parseArgs } from "./args.js";
 
 export function assertWritesEnabled(write: boolean): void {
+  assertNotReadOnly(write);
   if (write && process.env.ADO_AXI_WRITES !== "1") {
     throw new AxiError("writes are disabled", "WRITES_DISABLED", [
       "Set ADO_AXI_WRITES=1 to enable write commands",
     ]);
   }
+}
+
+export function assertNotReadOnly(write: boolean): void {
+  if (!write) return;
+  const value = process.env.ADO_AXI_READ_ONLY;
+  if (value === undefined || /^(|0|false)$/i.test(value)) return;
+  if (!/^(1|true)$/i.test(value)) {
+    throw new AxiError("ADO_AXI_READ_ONLY must be 1, true, 0 or false", "CONFIG_INVALID", [
+      "Unset ADO_AXI_READ_ONLY or set it to 1, true, 0 or false",
+    ]);
+  }
+  throw new AxiError("writes are refused in read-only mode", "READ_ONLY", [
+    "Unset ADO_AXI_READ_ONLY to allow writes",
+  ]);
 }
 
 export function isWriteCommand(command: string, argv: string[]): boolean {

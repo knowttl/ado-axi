@@ -7,7 +7,7 @@ import { resolveProfile } from "../lib/config.js";
 import { profileFromArgs } from "../lib/context.js";
 import { pickFields, truncate } from "../lib/format.js";
 import { readStdinIfPiped } from "../lib/stdin.js";
-import { assertWritesEnabled } from "../lib/writes.js";
+import { assertNotReadOnly } from "../lib/writes.js";
 
 const API_FLAGS = [
   "config",
@@ -190,10 +190,14 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
     path = apiUrl.path;
   }
 
-  let body: unknown;
   const rawBody = flagString(args, "body");
+  const input = flagString(args, "input");
+  if (method === undefined && (rawBody !== undefined || input !== undefined)) method = "POST";
+  if (method !== undefined) assertNotReadOnly(!["GET", "HEAD", "OPTIONS"].includes(method));
+
+  let body: unknown;
   if (rawBody !== undefined) {
-    if (flagString(args, "input") !== undefined) {
+    if (input !== undefined) {
       throw new AxiError("--input and --body cannot be combined", "VALIDATION_ERROR");
     }
     body = parseJsonBody(rawBody);
@@ -239,7 +243,6 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
   if (apiUrl && apiVersion !== undefined) setQuery("api-version", apiVersion, "api-version");
 
   if (rawBody === undefined) {
-    const input = flagString(args, "input");
     if (input !== undefined) {
       try {
         body = await readFile(input);
@@ -249,6 +252,11 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
     } else {
       body = await readStdinIfPiped();
     }
+  }
+
+  if (method === undefined) {
+    assertNotReadOnly(body !== undefined);
+    method = body === undefined ? "GET" : "POST";
   }
 
   let contentType: string | undefined;
@@ -263,7 +271,7 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
   }
 
   const options = {
-    method: method ?? (body !== undefined ? "POST" : "GET"),
+    method,
     path,
     project: flagBool(args, "no-project") ? undefined : profile.project,
     query,
@@ -274,7 +282,6 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
     raw,
   };
 
-  assertWritesEnabled(!["GET", "HEAD", "OPTIONS"].includes(options.method));
   const paginate = flagBool(args, "paginate");
   if (paginate && (options.method !== "GET" || options.raw || body !== undefined)) {
     throw new AxiError("--paginate requires GET with a JSON response and no body", "VALIDATION_ERROR");
