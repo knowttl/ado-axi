@@ -126,14 +126,37 @@ describe("unknown API paths (#22)", () => {
     [401, "AUTH_REQUIRED"],
     [403, "FORBIDDEN"],
     [404, "NOT_FOUND"],
-  ])("uses HTTP %i even with a sign-in body in JSON and binary modes", async (status, code) => {
+  ])("uses HTTP %i even with a sign-in body", async (status, code) => {
     process.env.EXAMPLE_PAT = "secret";
     const fetch = vi.fn(async () => new Response(signInPage, { status, headers: { "content-type": "text/html" } }));
     vi.stubGlobal("fetch", fetch);
 
     await expect(request(profile, { path: "pipelines" })).rejects.toMatchObject({ code });
-    await expect(request(profile, { path: "pipelines", binaryMaxBytes: 1024 })).rejects.toMatchObject({ code });
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps resource guidance without the _apis/ hint when Azure reports a missing resource on a known route", async () => {
+    process.env.EXAMPLE_PAT = "secret";
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      message: "TF401232: Work item 42 is not available.",
+      typeKey: "WorkItemUnauthorizedAccessException",
+    }, { status: 404 })));
+
+    const error = await request(profile, { path: "_apis/wit/workitems/42" }).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({
+      code: "NOT_FOUND",
+      suggestions: expect.arrayContaining(["Check the org, project, id, and repository name"]),
+    });
+    expect((error as { suggestions: string[] }).suggestions)
+      .not.toContainEqual(expect.stringContaining("paths start with _apis/"));
+  });
+
+  it("keeps binary download failures as API_ERROR", async () => {
+    process.env.EXAMPLE_PAT = "secret";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })));
+
+    await expect(request(profile, { path: "_apis/wit/attachments/1", binaryMaxBytes: 1024 }))
+      .rejects.toMatchObject({ code: "API_ERROR", message: "attachment download failed (HTTP 404)" });
   });
 
   it.each([

@@ -103,18 +103,13 @@ async function requestWithCredential<T>(
   }
 
   if (!response.ok) {
-    let text = "";
-    if (options.binaryMaxBytes === undefined) {
-      text = await response.text();
-    } else {
+    if (options.binaryMaxBytes !== undefined) {
       await response.body?.cancel();
-      if (![401, 403, 404].includes(response.status)) {
-        options.signal?.throwIfAborted();
-        throw new AxiError(`attachment download failed (HTTP ${response.status})`, "API_ERROR");
-      }
+      throw new AxiError(`attachment download failed (HTTP ${response.status})`, "API_ERROR");
     }
+    const text = await response.text();
     options.signal?.throwIfAborted();
-    throw translateError(response, text, profile, url);
+    throw translateError(response, text, profile, url, options.path);
   }
   if (isSignInRedirect(response)) {
     await response.body?.cancel();
@@ -224,13 +219,18 @@ function translateError(
   text: string,
   profile: ResolvedProfile,
   url: string,
+  requestPath: string,
 ): AxiError {
   if (response.status === 401) return authRequired(profile);
   let message = text.slice(0, 400);
   let typeKey: string | undefined;
+  let hasApiMessage = false;
   try {
     const parsed = JSON.parse(text) as { message?: string; typeKey?: string };
-    if (parsed.message) message = parsed.message;
+    if (parsed.message) {
+      message = parsed.message;
+      hasApiMessage = true;
+    }
     typeKey = parsed.typeKey;
   } catch {
     /* HTML sign-in pages and empty bodies fall through */
@@ -245,15 +245,18 @@ function translateError(
     ]);
   }
   if (response.status === 404) {
-    const wrongProject = typeKey === "ProjectDoesNotExistException"
-      || /\bTF200016\b|\bthe following project does not exist\b/i.test(message);
-    if (!wrongProject) {
+    if (!hasApiMessage || !/^\/*_apis\//i.test(requestPath)) {
       return new AxiError(`not found: ${path}`, "NOT_FOUND", [message, API_PATH_HINT]);
     }
+    const wrongProject = /TF200016|does not exist/i.test(message);
     return new AxiError(`not found: ${path}`, "NOT_FOUND", [
       message,
-      `Project '${profile.project ?? ""}' was not found in org '${profile.org}' - pass --org <org> or use a profile that points at the right org`,
-      "Run `ado-axi config list` to see configured orgs and profiles",
+      wrongProject
+        ? `Project '${profile.project ?? ""}' was not found in org '${profile.org}' — pass --org <org> or use a profile that points at the right org`
+        : "Check the org, project, id, and repository name",
+      wrongProject
+        ? "Run `ado-axi config list` to see configured orgs and profiles"
+        : "Run `ado-axi project list` to see available projects",
     ]);
   }
   if (response.status === 400) {
