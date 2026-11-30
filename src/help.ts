@@ -61,7 +61,7 @@ const AUDIT_HELP: Record<string, string[]> = {
 };
 
 export const TOP_LEVEL_HELP = [
-  "Dedicated write commands require ADO_AXI_WRITES=1 (including config init|add). Raw api sends any method without enablement. Set ADO_AXI_READ_ONLY=1 to refuse every write, including raw api. Reads and help remain available.",
+  "Dedicated write commands require ADO_AXI_WRITES=1 (including config init|add). Raw api sends any method without enablement. Set ADO_AXI_READ_ONLY=1 to refuse Azure DevOps writes through raw api and dedicated commands, as well as config init and config add. Reads and help remain available.",
   "ado-axi                                  # dashboard: your work items, project-active PRs, recent runs",
   "ado-axi work-item list                   # open work items (WIQL under the hood)",
   "ado-axi work-item get <id>               # detail view [--comments] [--full]",
