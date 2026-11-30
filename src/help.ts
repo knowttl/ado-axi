@@ -347,7 +347,7 @@ export const COMMAND_HELP: Record<string, string> = {
   api: [
     "ado-axi api [GET|HEAD|POST|PATCH|PUT|DELETE] <path|url> [--body '<json>' | --input <file>] [--query 'k=v&k2=v2']",
     "            [--api-version 7.1] [--host dev|vsrm|vssps|almsearch|vsaex] [--no-project] [--raw] [--full]",
-    "            [--content-type json|json-patch|merge-patch|text|<media type>] [--paginate]",
+    "            [--content-type json|json-patch|merge-patch|text|<media type>] [--paginate] [--fields a,b]",
     "",
     "Raw Azure DevOps REST escape hatch. Paths are relative to",
     "https://dev.azure.com/<org>/<project>/ — pass --no-project for organization-level paths.",
@@ -361,6 +361,9 @@ export const COMMAND_HELP: Record<string, string> = {
     "--input sends file bytes as the request body; it cannot be combined with --body.",
     "--paginate follows continuation tokens in headers or JSON bodies for GET requests and returns pages.",
     "It does not automatically paginate endpoints that only support $top and $skip.",
+    "--fields a,b keeps only those top-level keys on each object in a value collection or bare array,",
+    "or on a single object response. With --paginate, selection applies to every page and preserves continuationToken fields.",
+    "--fields cannot be combined with --raw or HEAD.",
     "",
     "Examples:",
     "  ado-axi api _apis/testplan/plans --query 'filterActivePlans=true'",

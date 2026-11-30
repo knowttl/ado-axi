@@ -171,3 +171,124 @@ describe("api requests", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 });
+
+describe("api output fields and body validation (issue #23)", () => {
+  const environments = {
+    count: 2,
+    value: [
+      { id: 1, name: "prod", description: "Production", createdBy: { displayName: "A" }, lastModifiedOn: "2026-11-01" },
+      { id: 2, name: "test", description: "Test", createdBy: { displayName: "B" }, lastModifiedOn: "2026-11-02" },
+    ],
+  };
+
+  it("keeps only the requested fields of each listed item", async () => {
+    mockFetch.mockResolvedValue(new Response(JSON.stringify(environments)));
+    const result = await apiCommand(["_apis/distributedtask/environments", "--fields", "id,name", "--limit", "50"]);
+    expect(result.count).toBe(2);
+    expect(result.value).toEqual([{ id: 1, name: "prod" }, { id: 2, name: "test" }]);
+  });
+
+  it("keeps only the requested fields of a single object response", async () => {
+    mockFetch.mockResolvedValue(new Response(JSON.stringify(environments.value[0])));
+    const result = await apiCommand(["_apis/distributedtask/environments/1", "--fields", "name,description"]);
+    expect(result.response).toEqual({ name: "prod", description: "Production" });
+  });
+
+  it("projects collection and standalone pages while preserving continuation tokens", async () => {
+    mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({ value: [environments.value[0]], continuationToken: "next" })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...environments.value[1], continuationToken: "last" })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...environments.value[1], continuationToken: null })));
+    const result = await apiCommand(["_apis/distributedtask/environments", "--paginate", "--fields", "id"]);
+    expect(result.pages).toEqual([
+      { value: [{ id: 1 }], continuationToken: "next" },
+      { id: 2, continuationToken: "last" },
+      { id: 2, continuationToken: null },
+    ]);
+    expect(new URL(mockFetch.mock.calls[2]![0]).searchParams.get("continuationToken")).toBe("last");
+  });
+
+  it.each([
+    ["_apis/example", "--raw", "--fields=id"],
+    ["_apis/example", "--raw", "--fields="],
+    ["_apis/example", "--raw", "--fields=,"],
+    ["HEAD", "_apis/example", "--fields=id"],
+    ["HEAD", "_apis/example", "--fields="],
+    ["HEAD", "_apis/example", "--fields=,"],
+  ])("rejects --fields in %s %s %s before contacting Azure DevOps", async (...argv) => {
+    await expect(apiCommand(argv)).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: "--fields requires a JSON response" });
+    expect(mockCredential).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { argv: ["HEAD", "_apis/projects", "--fields=id"], context: "HEAD without an organization" },
+    { argv: ["_apis/projects", "--raw", "--fields="], context: "raw output without an organization" },
+    {
+      argv: ["https://dev.azure.com/acme/_apis/projects", "--method", "head", "--profile", "missing", "--fields=,"],
+      context: "a full URL with an unknown profile",
+    },
+    {
+      argv: ["POST", "_apis/projects", "--org", "acme", "--raw", "--fields=id", "--body", "{}"],
+      context: "a POST with writes disabled",
+    },
+  ])("rejects incompatible --fields for $context", async ({ argv }) => {
+    vi.stubEnv("ADO_AXI_CONFIG", join(dir, "missing.json"));
+    vi.stubEnv("ADO_AXI_ORG", undefined);
+    vi.stubEnv("ADO_AXI_WRITES", "0");
+    await expect(apiCommand(argv)).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: "--fields requires a JSON response" });
+    expect(mockCredential).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([[], ["--fields=,"]].map((flags) => ({ flags })))("preserves a bare array without selected fields $flags", async ({ flags }) => {
+    const payload = [environments.value[0], null, 7];
+    mockFetch.mockResolvedValue(new Response(JSON.stringify(payload)));
+    const result = await apiCommand(["_apis/distributedtask/environments", ...flags]);
+    expect(result.response).toEqual(payload);
+  });
+
+  it.each([
+    ["_apis/distributedtask/environments"],
+    ["https://dev.azure.com/acme/_apis/distributedtask/environments", "--profile", "missing"],
+  ])("reports an invalid --body before resolving a profile for %s", async (...target) => {
+    vi.stubEnv("ADO_AXI_CONFIG", join(dir, "missing.json"));
+    vi.stubEnv("ADO_AXI_ORG", undefined);
+    await expect(apiCommand(["POST", ...target, "--body", "notjson"])).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+      message: "--body is not valid JSON at position 1 (line 1 column 2): unexpected 'o'",
+    });
+    expect(mockCredential).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["[", 20000],
+    ['{"a":', 100000],
+    ['[{"a":', 120000],
+  ])("locates the unexpected end in deeply nested JSON starting with %s", async (opening, position) => {
+    await expect(apiCommand(["POST", "_apis/example", "--body", opening.repeat(20_000)])).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+      message: `--body is not valid JSON at position ${position} (line 1 column ${position + 1}): unexpected end of input`,
+    });
+    expect(mockCredential).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["notjson", "--body is not valid JSON at position 1 (line 1 column 2): unexpected 'o'"],
+    ["{query:SELECT}", "--body is not valid JSON at position 1 (line 1 column 2): unexpected 'q'"],
+    ['{"a":1,}', "--body is not valid JSON at position 7 (line 1 column 8): unexpected '}'"],
+    ['{\n"a": 1,\n}', "--body is not valid JSON at position 10 (line 3 column 1): unexpected '}'"],
+    ['{"a":1,\r}', "--body is not valid JSON at position 8 (line 2 column 1): unexpected '}'"],
+    ['{"a":1,\r\n}', "--body is not valid JSON at position 9 (line 2 column 1): unexpected '}'"],
+    ['{"a":1,\r\n', "--body is not valid JSON at position 9 (line 2 column 1): unexpected end of input"],
+    ['[{"a":[]},]', "--body is not valid JSON at position 10 (line 1 column 11): unexpected ']'"],
+    ['{"a":', "--body is not valid JSON at position 5 (line 1 column 6): unexpected end of input"],
+    ['{"a":1}x', "--body is not valid JSON at position 7 (line 1 column 8): unexpected 'x'"],
+  ])("names the invalid JSON body %j and its position before contacting Azure DevOps", async (body, error) => {
+    await expect(apiCommand(["POST", "_apis/distributedtask/environments", "--body", body]))
+      .rejects.toMatchObject({ code: "VALIDATION_ERROR", message: error });
+    expect(mockCredential).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
