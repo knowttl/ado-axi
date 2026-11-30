@@ -3,6 +3,13 @@
 All notable changes to ado-axi are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.4](https://github.com/knowttl/ado-axi/compare/v0.5.3...v0.5.4) (2026-11-30)
+
+
+### Features
+
+* allow raw API writes and add read-only mode ([#29](https://github.com/knowttl/ado-axi/issues/29)) ([4276b71](https://github.com/knowttl/ado-axi/commit/4276b71bb2b58245ac46d845085d3a61ab8e2b58))
+
 ## [0.5.3](https://github.com/knowttl/ado-axi/compare/v0.5.2...v0.5.3) (2026-11-30)
 
 
