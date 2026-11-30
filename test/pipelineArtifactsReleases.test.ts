@@ -124,7 +124,8 @@ describe("TD-065 run artifacts", () => {
   it("preserves the destination on a sign-in response", async () => {
     const out = join(dir, "artifact.zip");
     await writeFile(out, "original");
-    fetchMock.mockResolvedValueOnce(new Response("<title>Azure DevOps Services | Sign In</title>"));
+    fetchMock.mockResolvedValueOnce(new Response("<title>Azure DevOps Services | Sign In</title>"))
+      .mockResolvedValueOnce(new Response("<title>Azure DevOps Services | Sign In</title>"));
     await expect(run(["runs", "artifact", "download", "42", "--name", "drop", "--out", out, "--force"]))
       .rejects.toMatchObject({ code: "AUTH_REQUIRED" });
     expect(await readFile(out, "utf8")).toBe("original");

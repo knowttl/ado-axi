@@ -61,6 +61,45 @@ describe("response parsing", () => {
   });
 });
 
+describe("unknown API paths (#22)", () => {
+  const signInPage = "<html><head><title>Azure DevOps Services | Sign In</title></head></html>";
+
+  function serveSignInExceptCredentialCheck(): void {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url.startsWith("https://dev.azure.com/example-org/_apis/connectionData?")
+      ? Response.json({ authenticatedUser: { providerDisplayName: "Example User" } })
+      : new Response(signInPage, { headers: { "content-type": "text/html" } })));
+  }
+
+  it.each(["pipelines", "_apis/nope/nothing"])("reports a sign-in page for %s as NOT_FOUND when the credential works", async (path) => {
+    process.env.EXAMPLE_PAT = "secret";
+    serveSignInExceptCredentialCheck();
+
+    await expect(request(profile, { path, project: profile.project })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      suggestions: expect.arrayContaining([expect.stringContaining("paths start with _apis/")]),
+    });
+  });
+
+  it("reports a 404 for a path without _apis/ as NOT_FOUND with the _apis/ hint", async () => {
+    process.env.EXAMPLE_PAT = "secret";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Page not found", { status: 404 })));
+
+    await expect(request(profile, { path: "pipelines", project: profile.project })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      suggestions: expect.arrayContaining([expect.stringContaining("paths start with _apis/")]),
+    });
+  });
+
+  it("keeps a real 401 on a path without _apis/ as AUTH_REQUIRED", async () => {
+    process.env.EXAMPLE_PAT = "secret";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
+
+    await expect(request(profile, { path: "pipelines", project: profile.project })).rejects.toMatchObject({
+      code: "AUTH_REQUIRED",
+    });
+  });
+});
+
 describe("request cancellation", () => {
   it("rejects pre-aborted requests before checking credentials or fetching", async () => {
     const fetch = vi.fn();

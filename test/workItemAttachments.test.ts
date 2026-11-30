@@ -165,6 +165,7 @@ describe("TD-062 work-item attachment get", () => {
 
   it.each([false, true])("rejects sign-in HTML and preserves output with force=%j", async (force) => {
     fetchMock.mockResolvedValueOnce(json({ id: 42, rev: 7, relations: [relation] }))
+      .mockResolvedValueOnce(new Response("<title>Azure DevOps Services | Sign In</title>", { headers: { "content-type": "text/html" } }))
       .mockResolvedValueOnce(new Response("<title>Azure DevOps Services | Sign In</title>", { headers: { "content-type": "text/html" } }));
     const out = join(dir, "evidence.bin");
     await expect(workItemCommand(["attachment", "get", "42", "--name", "evidence.bin", "--out", out, ...(force ? ["--force"] : []), ...context])).rejects.toMatchObject({ code: "AUTH_REQUIRED" });

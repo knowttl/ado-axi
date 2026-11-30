@@ -166,6 +166,18 @@ describe("api requests", () => {
     expect(mockFetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: "HEAD" }));
   });
 
+  it("reports a wrong path as NOT_FOUND with the _apis/ hint instead of AUTH_REQUIRED (#22)", async () => {
+    mockFetch.mockImplementation(async (url: string) => url.includes("/_apis/connectionData?")
+      ? Response.json({ authenticatedUser: { providerDisplayName: "Example User" } })
+      : new Response("<title>Azure DevOps Services | Sign In</title>", { headers: { "content-type": "text/html" } }));
+
+    await expect(apiCommand(["pipelines", "--limit", "1"])).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: "not found: /other-org/Environment%20Project/pipelines",
+      suggestions: expect.arrayContaining([expect.stringContaining("paths start with _apis/")]),
+    });
+  });
+
   it("rejects pagination on writes before contacting Azure DevOps", async () => {
     await expect(apiCommand(["POST", "_apis/example", "--paginate"])).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     expect(mockFetch).not.toHaveBeenCalled();

@@ -4,6 +4,8 @@ import type { ResolvedProfile } from "./config.js";
 import { ADO_HOSTS, assertRelativeApiPath, normalizeOrg, type AdoHost } from "./adoUrl.js";
 
 export const DEFAULT_API_VERSION = "7.1";
+const CREDENTIAL_CHECK_PATH = "_apis/connectionData";
+const API_PATH_HINT = "Azure DevOps REST API paths start with _apis/, for example `ado-axi api _apis/pipelines`";
 
 export type { AdoHost } from "./adoUrl.js";
 
@@ -121,10 +123,10 @@ export async function request<T = unknown>(
   }
   const text = binary === undefined ? await response.text() : binary.toString("utf8");
   options.signal?.throwIfAborted();
-  if (!response.ok) throw translateError(response, text, profile, url);
+  if (!response.ok) throw translateError(response, text, profile, url, options.path);
   options.onHeaders?.(response.headers);
   if (/<title>[\s\S]*Azure DevOps Services \| Sign In/i.test(text)) {
-    throw translateError(new Response(null, { status: 401 }), text, profile, url);
+    throw await signInPageError(profile, options, url);
   }
   if (binary !== undefined) return binary as unknown as T;
   if (options.raw) return text as unknown as T;
@@ -140,11 +142,32 @@ export async function request<T = unknown>(
   }
 }
 
+async function signInPageError(
+  profile: ResolvedProfile,
+  options: RequestOptions,
+  url: string,
+): Promise<AxiError> {
+  const authError = translateError(new Response(null, { status: 401 }), "", profile, url, options.path);
+  const isCredentialCheck = options.path === CREDENTIAL_CHECK_PATH && !options.project && (options.host ?? "dev") === "dev";
+  if (isCredentialCheck) return authError;
+  try {
+    await request(profile, { path: CREDENTIAL_CHECK_PATH, apiVersion: "7.1-preview", signal: options.signal });
+  } catch {
+    options.signal?.throwIfAborted();
+    return authError;
+  }
+  return new AxiError(`not found: ${new URL(url).pathname}`, "NOT_FOUND", [
+    `Azure DevOps answered with a sign-in page although the credential works for org '${profile.org}', so this path is not a REST API route`,
+    API_PATH_HINT,
+  ]);
+}
+
 function translateError(
   response: Response,
   text: string,
   profile: ResolvedProfile,
   url: string,
+  requestPath: string,
 ): AxiError {
   let message = text.slice(0, 400);
   let typeKey: string | undefined;
@@ -173,6 +196,9 @@ function translateError(
     ]);
   }
   if (response.status === 404) {
+    if (!/^\/*_apis\//i.test(requestPath)) {
+      return new AxiError(`not found: ${path}`, "NOT_FOUND", [message, API_PATH_HINT]);
+    }
     const wrongProject = /TF200016|does not exist/i.test(message);
     return new AxiError(`not found: ${path}`, "NOT_FOUND", [
       message,
