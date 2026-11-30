@@ -1,11 +1,11 @@
 import { AxiError } from "axi-sdk-js";
 import { readFile } from "node:fs/promises";
-import { assertKnownFlags, flagBool, flagNumber, flagString, parseArgs } from "../lib/args.js";
+import { assertKnownFlags, flagBool, flagList, flagNumber, flagString, parseArgs } from "../lib/args.js";
 import { buildUrl, request, type AdoHost } from "../lib/client.js";
 import { ADO_HOSTS, normalizeOrg, parseAdoApiUrl } from "../lib/adoUrl.js";
 import { resolveProfile } from "../lib/config.js";
 import { profileFromArgs } from "../lib/context.js";
-import { truncate } from "../lib/format.js";
+import { pickFields, truncate } from "../lib/format.js";
 import { readStdinIfPiped } from "../lib/stdin.js";
 import { assertWritesEnabled } from "../lib/writes.js";
 
@@ -37,6 +37,99 @@ function assertUrlMatch(flag: string, value: string | undefined, expected: strin
       `Remove --${flag} or use a URL with matching context; URL context is never silently overridden`,
     ]);
   }
+}
+
+function invalidJsonPosition(text: string): number {
+  let i = 0;
+  const next = (pattern: RegExp): boolean => {
+    if (!pattern.test(text.charAt(i))) return false;
+    i++;
+    return true;
+  };
+  const skip = (): void => { while (next(/[ \t\n\r]/)); };
+  const eat = (char: string): boolean => {
+    skip();
+    return text[i] === char && next(/./s);
+  };
+  const word = (expected: string): boolean => [...expected].every((char) => text[i] === char && next(/./s));
+  const digits = (): boolean => {
+    if (!next(/\d/)) return false;
+    while (next(/\d/));
+    return true;
+  };
+  const number = (): boolean => {
+    next(/-/);
+    if (!next(/0/) && !digits()) return false;
+    if (next(/\./) && !digits()) return false;
+    if (next(/[eE]/)) {
+      next(/[+-]/);
+      return digits();
+    }
+    return true;
+  };
+  const string = (): boolean => {
+    i++;
+    for (;;) {
+      if (next(/"/)) return true;
+      if (next(/\\/)) {
+        if (next(/u/)) {
+          if (![0, 1, 2, 3].every(() => next(/[0-9a-fA-F]/))) return false;
+        } else if (!next(/["\\/bfnrt]/)) return false;
+      } else if (!next(/[^\x00-\x1f]/)) return false;
+    }
+  };
+  const list = (close: string, item: () => boolean): boolean => {
+    i++;
+    if (eat(close)) return true;
+    do {
+      if (!item()) return false;
+    } while (eat(","));
+    return eat(close);
+  };
+  const member = (): boolean => {
+    skip();
+    return text[i] === '"' && string() && eat(":") && value();
+  };
+  const value = (): boolean => {
+    skip();
+    const char = text[i];
+    if (char === "{") return list("}", member);
+    if (char === "[") return list("]", value);
+    if (char === '"') return string();
+    if (char === "t") return word("true");
+    if (char === "f") return word("false");
+    if (char === "n") return word("null");
+    return number();
+  };
+  if (value()) skip();
+  return i;
+}
+
+function parseJsonBody(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    const position = invalidJsonPosition(text);
+    const lines = text.slice(0, position).split("\n");
+    const found = position < text.length ? `'${text[position]}'` : "end of input";
+    throw new AxiError(
+      `--body is not valid JSON at position ${position} (line ${lines.length} column ${lines.at(-1)!.length + 1}): unexpected ${found}`,
+      "VALIDATION_ERROR",
+      [
+        "Wrap the whole body in single quotes so the shell keeps its double quotes",
+        `Example: --body '{"query":"SELECT [System.Id] FROM WorkItems"}'`,
+      ],
+    );
+  }
+}
+
+function selectFields(payload: unknown, fields: string[] | undefined): unknown {
+  const pick = (item: unknown): unknown => item !== null && typeof item === "object" && !Array.isArray(item)
+    ? pickFields([item as Record<string, unknown>], fields)[0] : item;
+  if (Array.isArray(payload)) return payload.map(pick);
+  const value = (payload as { value?: unknown } | null)?.value;
+  if (Array.isArray(value)) return { ...(payload as object), value: value.map(pick) };
+  return pick(payload);
 }
 
 export async function apiCommand(argv: string[]): Promise<Record<string, unknown>> {
@@ -119,13 +212,7 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
   }
   const stdinBody = rawBody === undefined && input === undefined ? await readStdinIfPiped() : undefined;
   if (rawBody !== undefined) {
-    try {
-      body = JSON.parse(rawBody);
-    } catch {
-      throw new AxiError("--body expects valid JSON", "VALIDATION_ERROR", [
-        `Example: --body '{"query":"SELECT [System.Id] FROM WorkItems"}'`,
-      ]);
-    }
+    body = parseJsonBody(rawBody);
   } else if (input !== undefined) {
     try {
       body = await readFile(input);
@@ -164,6 +251,12 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
   if (paginate && (options.method !== "GET" || options.raw || body !== undefined)) {
     throw new AxiError("--paginate requires GET with a JSON response and no body", "VALIDATION_ERROR");
   }
+  const fields = flagList(args, "fields");
+  if (fields?.length && (options.method === "HEAD" || options.raw)) {
+    throw new AxiError("--fields requires a JSON response", "VALIDATION_ERROR", [
+      "Remove --fields, or drop --raw and use a method other than HEAD",
+    ]);
+  }
   const url = buildUrl(profile, options);
   let token: string | null = null;
   const pages: unknown[] = [];
@@ -179,7 +272,7 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
       return { request: { method: options.method, url }, headers: Object.fromEntries(responseHeaders) };
     }
     if (!paginate) break;
-    pages.push(result);
+    pages.push(selectFields(result, fields));
     const bodyToken = result && typeof result === "object" && "continuationToken" in result
       ? (result as { continuationToken: unknown }).continuationToken : undefined;
     token = responseHeaders.get("x-ms-continuationtoken") || (typeof bodyToken === "string" ? bodyToken : null);
@@ -197,7 +290,7 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
     return { request: { method: options.method, url }, response: text.text };
   }
 
-  const payload = result as Record<string, unknown> | null;
+  const payload = selectFields(result, fields) as Record<string, unknown> | null;
   const out: Record<string, unknown> = { request: { method: options.method, url } };
   if (payload && typeof payload === "object" && Array.isArray((payload as { value?: unknown[] }).value)) {
     const value = (payload as { value: unknown[]; count?: number }).value;

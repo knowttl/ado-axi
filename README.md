@@ -158,6 +158,7 @@ cat payload.bin | ado-axi api POST _apis/wit/attachments --query 'fileName=paylo
 
 `api --paginate` requires GET with no request body and without `--raw`; it follows `x-ms-continuationtoken` response headers or string `continuationToken` JSON fields and returns each response in `pages`.
 Endpoints that only support `$top` and `$skip` require explicit requests.
+`api --fields a,b` keeps only those top-level keys of each item in `value` (on every page with `--paginate`), or of a single object response; it cannot be combined with `--raw` or HEAD.
 `api HEAD` returns response headers in `headers` for endpoints that support HEAD.
 `--input <file>` sends file bytes as the request body, takes precedence over piped stdin, and cannot be combined with `--body`.
 Supplying a body through `--input`, `--body`, or stdin defaults the method to POST unless a method is specified.
