@@ -135,7 +135,7 @@ function parseJsonBody(text: string): unknown {
   }
 }
 
-function selectFields(payload: unknown, fields: string[] | undefined, continuationToken?: string): unknown {
+function selectFields(payload: unknown, fields: string[] | undefined, paginate = false): unknown {
   if (!fields?.length) return payload;
   const pick = (item: unknown): unknown => item !== null && typeof item === "object" && !Array.isArray(item)
     ? pickFields([item as Record<string, unknown>], fields)[0] : item;
@@ -143,7 +143,10 @@ function selectFields(payload: unknown, fields: string[] | undefined, continuati
   const value = (payload as { value?: unknown } | null)?.value;
   if (Array.isArray(value)) return { ...(payload as object), value: value.map(pick) };
   const projected = pick(payload);
-  return continuationToken === undefined ? projected : { ...(projected as object), continuationToken };
+  if (paginate && payload !== null && typeof payload === "object" && Object.hasOwn(payload, "continuationToken")) {
+    return { ...(projected as object), continuationToken: (payload as { continuationToken: unknown }).continuationToken };
+  }
+  return projected;
 }
 
 export async function apiCommand(argv: string[]): Promise<Record<string, unknown>> {
@@ -293,9 +296,8 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
     if (!paginate) break;
     const bodyToken = result && typeof result === "object" && "continuationToken" in result
       ? (result as { continuationToken: unknown }).continuationToken : undefined;
-    const continuationToken = typeof bodyToken === "string" ? bodyToken : undefined;
-    pages.push(selectFields(result, fields, continuationToken));
-    token = responseHeaders.get("x-ms-continuationtoken") || (continuationToken ?? null);
+    pages.push(selectFields(result, fields, paginate));
+    token = responseHeaders.get("x-ms-continuationtoken") || (typeof bodyToken === "string" ? bodyToken : null);
     if (token) {
       if (seen.has(token)) throw new AxiError("pagination returned a repeated continuation token", "API_ERROR");
       seen.add(token);

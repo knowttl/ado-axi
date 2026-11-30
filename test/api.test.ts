@@ -197,12 +197,12 @@ describe("api output fields and body validation (issue #23)", () => {
   it("projects collection and standalone pages while preserving continuation tokens", async () => {
     mockFetch.mockResolvedValueOnce(new Response(JSON.stringify({ value: [environments.value[0]], continuationToken: "next" })))
       .mockResolvedValueOnce(new Response(JSON.stringify({ ...environments.value[1], continuationToken: "last" })))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ value: [environments.value[1]] })));
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...environments.value[1], continuationToken: null })));
     const result = await apiCommand(["_apis/distributedtask/environments", "--paginate", "--fields", "id"]);
     expect(result.pages).toEqual([
       { value: [{ id: 1 }], continuationToken: "next" },
       { id: 2, continuationToken: "last" },
-      { value: [{ id: 2 }] },
+      { id: 2, continuationToken: null },
     ]);
     expect(new URL(mockFetch.mock.calls[2]![0]).searchParams.get("continuationToken")).toBe("last");
   });
