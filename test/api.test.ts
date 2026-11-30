@@ -201,6 +201,45 @@ describe("api requests", () => {
     );
   });
 
+  const artifactZip = ["_apis/build/builds/42/artifacts", "--query", "artifactName=drop&$format=zip", "--raw"];
+  const artifactContent = "https://artprodcus3.artifacts.visualstudio.com/org-id/project-id/_apis/artifact/drop/content?format=zip";
+  const signInRedirect = (body: string | null, url: string) => {
+    const response = new Response(body, { status: 203, headers: { "content-type": "text/html" } });
+    Object.defineProperties(response, { redirected: { value: true }, url: { value: url } });
+    return response;
+  };
+  const workingCredential = () => Response.json({
+    authenticatedUser: { descriptor: "Microsoft.IdentityModel.Claims.ClaimsIdentity;example-user" },
+  });
+
+  it.each([
+    ["redirect to sign-in for the artifact host", signInRedirect(null,
+      `https://spsprodcus3.vssps.visualstudio.com/_signin?realm=artprodcus3.artifacts.visualstudio.com&reply_to=${encodeURIComponent(artifactContent)}&redirect=1`)],
+    ["sign-in page served by the artifact host", signInRedirect("<title>Azure DevOps Services | Sign In</title>", artifactContent)],
+  ])("reports an artifact zip download %s as AUTH_REQUIRED, not NOT_FOUND (#27)", async (_kind, signIn) => {
+    mockFetch.mockResolvedValueOnce(signIn).mockResolvedValueOnce(workingCredential());
+
+    const error = await apiCommand(artifactZip).catch((err: unknown) => err);
+
+    expect(error).toMatchObject({
+      code: "AUTH_REQUIRED",
+      suggestions: expect.arrayContaining([expect.stringContaining("artprodcus3.artifacts.visualstudio.com")]),
+    });
+    expect((error as { suggestions: string[] }).suggestions.join("\n")).not.toContain("paths start with _apis/");
+  });
+
+  it("still reports an unknown raw path redirected to sign-in for the same host as NOT_FOUND (#27)", async () => {
+    mockFetch.mockResolvedValueOnce(signInRedirect(null,
+      `https://spsprodcus5.vssps.visualstudio.com/_signin?realm=dev.azure.com&reply_to=${encodeURIComponent("https://dev.azure.com/other-org/Environment%20Project/pipelines")}&redirect=1`))
+      .mockResolvedValueOnce(workingCredential());
+
+    await expect(apiCommand(["pipelines", "--raw"])).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: "not found: /other-org/Environment%20Project/pipelines",
+      suggestions: expect.arrayContaining([expect.stringContaining("paths start with _apis/")]),
+    });
+  });
+
   it("rejects pagination on writes before contacting Azure DevOps", async () => {
     await expect(apiCommand(["POST", "_apis/example", "--paginate"])).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     expect(mockFetch).not.toHaveBeenCalled();

@@ -220,6 +220,7 @@ Unknown aliases and API-rejected reference names produce errors.
   On HTTP 404, `api` reports `NOT_FOUND` and shows the `_apis/` hint if the path lacks that prefix or Azure DevOps returns no JSON error message.
   If a 2xx response is a sign-in page or the result of a redirect to sign-in, `api` checks the same credential once against the organization's `_apis/connectionData` endpoint on `dev.azure.com`.
   A check that confirms an authenticated identity yields `NOT_FOUND` with the path hint, and a failed or anonymous check yields `AUTH_REQUIRED`.
+  If the request was redirected to another host that asked for sign-in, such as an artifact zip download, a confirmed identity yields `AUTH_REQUIRED` naming that host instead, because the credential is not forwarded across hosts.
   A sign-in response from the credential check endpoint itself yields `AUTH_REQUIRED` immediately.
 - **Piped input.** `api` sends piped stdin as the raw request body when both `--body` and `--input` are omitted;
   work-item and PR descriptions plus every comment command read stdin when their content flag is omitted.

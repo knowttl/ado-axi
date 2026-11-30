@@ -5,6 +5,7 @@ import { ADO_HOSTS, assertRelativeApiPath, normalizeOrg, type AdoHost } from "./
 
 export const DEFAULT_API_VERSION = "7.1";
 const CREDENTIAL_CHECK_PATH = "_apis/connectionData";
+const SIGN_IN_PATH = /^\/(?:[^/]+\/)?_signin\/?$/i;
 const API_PATH_HINT = "Azure DevOps REST API paths start with _apis/, for example `ado-axi api _apis/pipelines`";
 
 export type { AdoHost } from "./adoUrl.js";
@@ -114,7 +115,7 @@ async function requestWithCredential<T>(
   }
   if (isSignInRedirect(response)) {
     await response.body?.cancel();
-    throw await signInPageError(profile, options, url, authorization);
+    throw await signInPageError(profile, options, url, authorization, response);
   }
 
   let binary: Buffer | undefined;
@@ -145,7 +146,7 @@ async function requestWithCredential<T>(
   const text = binary === undefined ? await response.text() : isHtml ? binary.toString("utf8") : "";
   options.signal?.throwIfAborted();
   if (isHtml && isSignInDocument(text)) {
-    throw await signInPageError(profile, options, url, authorization);
+    throw await signInPageError(profile, options, url, authorization, response);
   }
   options.onHeaders?.(response.headers);
   if (binary !== undefined) return binary as unknown as T;
@@ -167,7 +168,15 @@ function isSignInRedirect(response: Response): boolean {
   const { protocol, hostname, pathname } = new URL(response.url);
   return protocol === "https:"
     && (hostname === ADO_HOSTS.dev || hostname.endsWith(".dev.azure.com") || hostname.endsWith(".visualstudio.com"))
-    && /^\/(?:[^/]+\/)?_signin\/?$/i.test(pathname);
+    && SIGN_IN_PATH.test(pathname);
+}
+
+function signInHost(response: Response): string | undefined {
+  if (!response.redirected) return undefined;
+  const landing = new URL(response.url);
+  if (!SIGN_IN_PATH.test(landing.pathname)) return landing.host;
+  const replyTo = landing.searchParams.get("reply_to");
+  return replyTo && URL.canParse(replyTo) ? new URL(replyTo).host : undefined;
 }
 
 function isSignInDocument(text: string): boolean {
@@ -179,6 +188,7 @@ async function signInPageError(
   options: RequestOptions,
   url: string,
   authorization: string,
+  response: Response,
 ): Promise<AxiError> {
   options.signal?.throwIfAborted();
   const probe = { path: CREDENTIAL_CHECK_PATH, apiVersion: "7.1-preview", signal: options.signal };
@@ -200,6 +210,13 @@ async function signInPageError(
   const descriptor = data?.authenticatedUser?.descriptor;
   if (typeof descriptor !== "string" || !descriptor.trim() || /^System:PublicAccess(?:;|$)/i.test(descriptor.trim())) {
     return authRequired(profile);
+  }
+  const host = signInHost(response);
+  if (host && host !== endpoint.host) {
+    return new AxiError(`sign-in required by ${host} after a redirect`, "AUTH_REQUIRED", [
+      `Azure DevOps redirected ${endpoint.pathname} to ${host}, which answered with a sign-in page`,
+      `The credential works for org '${profile.org}' but is not forwarded to another host on a redirect, so ado-axi cannot authenticate this download`,
+    ]);
   }
   return new AxiError(`not found: ${endpoint.pathname}`, "NOT_FOUND", [
     `Azure DevOps answered with a sign-in page although the credential works for org '${profile.org}', so this path is not a REST API route`,
