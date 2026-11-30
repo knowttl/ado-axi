@@ -13,6 +13,7 @@ export interface RequestOptions {
   method?: string;
   /** Path after the org (and project) segment, e.g. `_apis/wit/workitems/42`. */
   path: string;
+  classifyUnknownPath?: boolean;
   project?: string;
   query?: Record<string, string | number | boolean | undefined>;
   body?: unknown;
@@ -195,6 +196,7 @@ async function signInPageError(
     options.signal?.throwIfAborted();
     return authRequired(profile);
   }
+  if (!options.classifyUnknownPath) return authRequired(profile);
   const descriptor = data?.authenticatedUser?.descriptor;
   if (typeof descriptor !== "string" || !descriptor.trim() || /^System:PublicAccess(?:;|$)/i.test(descriptor.trim())) {
     return authRequired(profile);

@@ -133,6 +133,26 @@ describe("TD-065 run artifacts", () => {
     expect(await readFile(out, "utf8")).toBe("original");
   });
 
+  it.each(["document", "redirect"])("keeps AUTH_REQUIRED for an artifact sign-in %s when the org credential works", async (kind) => {
+    const out = join(dir, "artifact.zip");
+    const response = new Response(kind === "document" ? "<title>Azure DevOps Services | Sign In</title>" : null, {
+      status: 203,
+      headers: { "content-type": "text/html" },
+    });
+    if (kind === "redirect") {
+      Object.defineProperties(response, {
+        redirected: { value: true },
+        url: { value: "https://synthetic-org.visualstudio.com/_signin" },
+      });
+    }
+    fetchMock.mockResolvedValueOnce(response)
+      .mockResolvedValueOnce(json({ authenticatedUser: { descriptor: "Microsoft.IdentityModel.Claims.ClaimsIdentity;example-user" } }));
+
+    await expect(run(["runs", "artifact", "download", "42", "--name", "drop", "--out", out]))
+      .rejects.toMatchObject({ code: "AUTH_REQUIRED" });
+    await expect(readFile(out)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it.each([
     ["runs", "artifact", "download", "42", "--name", "drop"],
     ["runs", "artifact", "download", "42", "--out", "artifact.zip"],

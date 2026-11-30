@@ -48,12 +48,13 @@ describe("response parsing", () => {
     await expect(request(profile, { path: "_apis/example", method: "DELETE" })).resolves.toBeUndefined();
   });
 
-  it.each([{}, { raw: true }, { binaryMaxBytes: 1024 }])("keeps sign-in pages as authentication errors with %j", async (options) => {
+  it.each([{}, { raw: true }, { binaryMaxBytes: 1024 }])("keeps fixed-route sign-in pages as authentication errors with %j", async (options) => {
     process.env.EXAMPLE_PAT = "secret";
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(
-      "<title>Azure DevOps Services | Sign In</title>",
-      { headers: { "content-type": "text/html" } },
-    )));
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response("<title>Azure DevOps Services | Sign In</title>", {
+        headers: { "content-type": "text/html" },
+      }))
+      .mockResolvedValueOnce(Response.json({ authenticatedUser: { descriptor: "Microsoft.IdentityModel.Claims.ClaimsIdentity;example-user" } })));
 
     await expect(request(profile, { path: "_apis/projects", ...options })).rejects.toMatchObject({
       code: "AUTH_REQUIRED",
@@ -91,7 +92,7 @@ describe("unknown API paths (#22)", () => {
     process.env.EXAMPLE_PAT = "secret";
     serveSignInExceptCredentialCheck();
 
-    await expect(request(profile, { path, project: profile.project })).rejects.toMatchObject({
+    await expect(request(profile, { path, project: profile.project, classifyUnknownPath: true })).rejects.toMatchObject({
       code: "NOT_FOUND",
       suggestions: expect.arrayContaining([expect.stringContaining("paths start with _apis/")]),
     });
@@ -104,7 +105,7 @@ describe("unknown API paths (#22)", () => {
     process.env.EXAMPLE_PAT = "secret";
     vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 404 })));
 
-    await expect(request(profile, { path, project: profile.project })).rejects.toMatchObject({
+    await expect(request(profile, { path, project: profile.project, classifyUnknownPath: true })).rejects.toMatchObject({
       code: "NOT_FOUND",
       suggestions: expect.arrayContaining([expect.stringContaining("paths start with _apis/")]),
     });
@@ -131,7 +132,7 @@ describe("unknown API paths (#22)", () => {
     const fetch = vi.fn(async () => new Response(signInPage, { status, headers: { "content-type": "text/html" } }));
     vi.stubGlobal("fetch", fetch);
 
-    await expect(request(profile, { path: "pipelines" })).rejects.toMatchObject({ code });
+    await expect(request(profile, { path: "pipelines", classifyUnknownPath: true })).rejects.toMatchObject({ code });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -168,7 +169,7 @@ describe("unknown API paths (#22)", () => {
       .mockResolvedValueOnce(new Response(signInPage, { headers: { "content-type": "text/html" } }))
       .mockResolvedValueOnce(Response.json({ authenticatedUser: { descriptor } })));
 
-    await expect(request(profile, { path: "pipelines", project: profile.project })).rejects.toMatchObject({
+    await expect(request(profile, { path: "pipelines", project: profile.project, classifyUnknownPath: true })).rejects.toMatchObject({
       code: "AUTH_REQUIRED",
     });
   });
@@ -182,7 +183,7 @@ describe("unknown API paths (#22)", () => {
     const fetch = vi.fn(async () => new Response(signInPage, { headers: { "content-type": "text/html" } }));
     vi.stubGlobal("fetch", fetch);
 
-    await expect(request(profile, { path })).rejects.toMatchObject({ code: "AUTH_REQUIRED" });
+    await expect(request(profile, { path, classifyUnknownPath: true })).rejects.toMatchObject({ code: "AUTH_REQUIRED" });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -198,7 +199,7 @@ describe("unknown API paths (#22)", () => {
         options.signal?.throwIfAborted();
       }));
 
-    await expect(request(profile, { path: "pipelines", signal: controller.signal }))
+    await expect(request(profile, { path: "pipelines", classifyUnknownPath: true, signal: controller.signal }))
       .rejects.toBe(reason);
   });
 });
