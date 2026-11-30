@@ -5,9 +5,8 @@ It retains the upstream Azure DevOps CLI and builds on it; the upstream project 
 
 Changes in this fork since the common ancestor include:
 
-- Dedicated write commands require `ADO_AXI_WRITES=1` and include guards for destructive operations.
-- Raw `api` passthrough that sends writes as freely as reads.
-  `ADO_AXI_READ_ONLY=1` refuses Azure DevOps writes through raw `api` and dedicated commands, as well as `config init` and `config add`.
+- [Write controls for dedicated commands and raw `api`](../README.md#behavior), including opt-in read-only mode.
+  Dedicated commands include guards for destructive operations.
 - Boards queries and classification reads, bounded audit reads with secret masking, and work-item attachments.
 - Pipeline, repository, policy, and wiki administration, plus artifact downloads and Classic releases.
 - Raw API pagination, file input, and HEAD requests.

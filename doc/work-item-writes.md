@@ -1,6 +1,6 @@
 # Work-item writes
 
-Before running these examples, follow [write enablement](../README.md#behavior).
+See [write controls for dedicated commands and raw `api`](../README.md#behavior) before running these examples.
 
 ## Attachments (TD-062)
 

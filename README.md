@@ -98,8 +98,7 @@ ado-axi doctor
 
 ## Use
 
-For the dedicated write commands below, first enable writes as described in [Behavior](#behavior).
-The raw `api` attachment upload examples need no write enablement.
+See [write controls for dedicated commands and raw `api`](#behavior) before running these examples.
 
 ```sh
 ado-axi                                   # dashboard: your work items, active project PRs, recent runs
@@ -166,7 +165,7 @@ With `--paginate`, field selection applies to every page, preserving the outer m
 `api HEAD` returns response headers in `headers` for endpoints that support HEAD.
 `--input <file>` sends file bytes as the request body, takes precedence over piped stdin, and cannot be combined with `--body`.
 Supplying a body through `--input`, `--body`, or stdin defaults the method to POST unless a method is specified.
-Malformed JSON passed with `--body` returns `VALIDATION_ERROR` before profile resolution or any upstream request, with a zero-based position and one-based line and column numbers.
+When the method passes the [read-only check](#behavior), malformed JSON passed with `--body` returns `VALIDATION_ERROR` before profile resolution or any upstream request, with a zero-based position and one-based line and column numbers.
 
 Use `work-item attach` to upload and link a local file, and `work-item attachment get` to download it by name.
 See [attachment usage and recovery](doc/work-item-writes.md#attachments-td-062) for file requirements, size limits, revision guards, output fields, and overwrite behavior.
@@ -200,13 +199,16 @@ Unknown aliases and API-rejected reference names produce errors.
 - **Wiki administration (TD-065 slice 4 of 4).** List wikis and read/create/update pages with content previews and ETag update guards.
   Reads work with writes disabled; page create/update require `ADO_AXI_WRITES=1`.
   See [wiki commands](https://github.com/knowttl/ado-axi/blob/main/doc/wiki.md) for content files, explicit ETag checks, and page content output.
-- **BREAKING CHANGE: dedicated writes default off.** Set `ADO_AXI_WRITES=1` to enable work-item, PR, pipeline, repository, policy, and wiki mutations, `ref create|delete`, and `config init|add`.
+- **Dedicated writes default off.** Set `ADO_AXI_WRITES=1` to enable work-item, PR, pipeline, repository, policy, and wiki mutations, `ref create|delete`, and `config init|add`.
   Without that exact value, the CLI refuses these commands before any request or local write with code `WRITES_DISABLED` and an enablement hint.
-  Raw `api` requests send every method without enablement, including implicit POST from a body or piped stdin.
   Native read commands, including WIQL queries, and help remain available without enablement.
+- **Raw `api` writes.** The passthrough requires no write enablement, write-specific profile allowlist, preview, confirmation, or local audit journal.
 - **Explicit read-only mode.** Set `ADO_AXI_READ_ONLY=1` (or `true`) to refuse Azure DevOps writes and the local configuration commands `config init` and `config add` with code `READ_ONLY`.
   This covers raw `api` methods other than GET, HEAD, and OPTIONS and applies to dedicated write commands even when `ADO_AXI_WRITES=1`.
-  Unset, empty, `0`, or `false` leaves the CLI open; any other value fails with `CONFIG_INVALID` before a write.
+  The CLI refuses these writes before acquiring credentials or sending any request.
+  Unset, empty, `0`, or `false` leaves the normal command rules in effect.
+  Boolean words are case-insensitive, and any other value fails with `CONFIG_INVALID` when attempting a covered write.
+  The built-in `ado-axi update` command can still update the CLI installation.
 - **Missing flag values fail.** Value-taking flags such as `--if-rev`, `--old-object-id`, and context
   selectors require a value; a bare flag is a usage error (exit 2), not an omitted guard or selector.
 - **Policy is never bypassed.** `pr complete` sends the current source commit and separates
