@@ -192,11 +192,10 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
 
   const rawBody = flagString(args, "body");
   const input = flagString(args, "input");
-  const inferFromStdin = method === undefined && rawBody === undefined && input === undefined;
-  let body: unknown = inferFromStdin ? await readStdinIfPiped() : undefined;
-  method ??= rawBody !== undefined || input !== undefined || body !== undefined ? "POST" : "GET";
-  assertNotReadOnly(!["GET", "HEAD", "OPTIONS"].includes(method));
+  if (method === undefined && (rawBody !== undefined || input !== undefined)) method = "POST";
+  if (method !== undefined) assertNotReadOnly(!["GET", "HEAD", "OPTIONS"].includes(method));
 
+  let body: unknown;
   if (rawBody !== undefined) {
     if (input !== undefined) {
       throw new AxiError("--input and --body cannot be combined", "VALIDATION_ERROR");
@@ -250,9 +249,14 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
       } catch {
         throw new AxiError("cannot read --input file", "VALIDATION_ERROR");
       }
-    } else if (!inferFromStdin) {
+    } else {
       body = await readStdinIfPiped();
     }
+  }
+
+  if (method === undefined) {
+    assertNotReadOnly(body !== undefined);
+    method = body === undefined ? "GET" : "POST";
   }
 
   let contentType: string | undefined;

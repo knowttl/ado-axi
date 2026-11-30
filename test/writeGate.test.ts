@@ -1,4 +1,5 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { decode } from "@toon-format/toon";
@@ -50,7 +51,7 @@ const apiWrites = [
   { argv: ["api", "_apis/example", "--input", inputFile], method: "POST", bodyHex: readFileSync(inputFile).toString("hex") },
 ];
 
-function run(argv: string[], options: {
+function cli(argv: string[], options: {
   writes?: string;
   input?: string | Buffer;
   readOnly?: string;
@@ -64,10 +65,16 @@ function run(argv: string[], options: {
     ADO_AXI_CONFIG: fileURLToPath(new URL("./fixtures/absent-config.json", import.meta.url)),
   };
   const fixture = recordRequest ? "record-request.ts" : "no-network.ts";
-  return spawnSync(process.execPath, [
+  const args = [
     "--import", "tsx", "--import", fileURLToPath(new URL(`./fixtures/${fixture}`, import.meta.url)),
     fileURLToPath(new URL("../src/bin/ado-axi.ts", import.meta.url)), ...argv, ...(includeContext ? context : []),
-  ], { encoding: "utf8", timeout: 10_000, env, input });
+  ];
+  return { args, env, input };
+}
+
+function run(argv: string[], options?: Parameters<typeof cli>[1]) {
+  const { args, env, input } = cli(argv, options);
+  return spawnSync(process.execPath, args, { encoding: "utf8", timeout: 10_000, env, input });
 }
 
 describe("CLI write enablement", () => {
@@ -106,6 +113,42 @@ describe("CLI write enablement", () => {
   });
 });
 
+describe("CLI validation with stdin held open", () => {
+  it.each([
+    {
+      argv: ["api", "_apis/example", "--raw", "--fields=id"],
+      error: { code: "VALIDATION_ERROR", error: "--fields requires a JSON response" },
+    },
+    {
+      argv: ["api", "_apis/example"],
+      options: { includeContext: false, readOnly: "1" },
+      error: { code: "AUTH_REQUIRED", error: "no Azure DevOps organization configured" },
+    },
+    {
+      argv: ["api", apiUrl, "--api-version", "6.0"],
+      error: { code: "VALIDATION_ERROR", error: "--api-version conflicts with 'api-version' in the API URL" },
+    },
+    {
+      argv: ["api", "_apis/example", "--limit", "invalid"],
+      error: { code: "VALIDATION_ERROR", error: "flag --limit expects a number, got 'invalid'" },
+    },
+    {
+      argv: ["api", "POST", "_apis/example"],
+      options: { readOnly: "1" },
+      error: { code: "READ_ONLY", error: "writes are refused in read-only mode" },
+    },
+  ])("rejects $argv before EOF", async ({ argv, options, error }) => {
+    const { args, env } = cli(argv, options);
+    const child = spawn(process.execPath, args, { env, timeout: 4_000 });
+    let stdout = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => { stdout += chunk; });
+    const [status, signal] = await once(child, "close");
+    expect(signal).toBeNull();
+    expect(status).not.toBe(0);
+    expect(decode(stdout)).toMatchObject(error);
+  });
+});
+
 describe("CLI read-only mode", () => {
   const refusal = {
     error: "writes are refused in read-only mode", code: "READ_ONLY",
@@ -120,12 +163,11 @@ describe("CLI read-only mode", () => {
   });
 
   it.each([
-    { argv: ["api", "POST", "_apis/example"], input: "" },
-    { argv: ["api", "_apis/example", "--method", "post"], input: "" },
-    { argv: ["api", "_apis/example", "--body", "{}"], input: "" },
-    { argv: ["api", "_apis/example"], input: "{}" },
-  ])("refuses $argv without configured organization (stdin $input)", ({ argv, input }) => {
-    const result = run(argv, { input, readOnly: "1", includeContext: false });
+    ["api", "POST", "_apis/example"],
+    ["api", "_apis/example", "--method", "post"],
+    ["api", "_apis/example", "--body", "{}"],
+  ])("refuses %j without configured organization", (...argv) => {
+    const result = run(argv, { readOnly: "1", includeContext: false });
     expect(result.status).toBe(1);
     expect(decode(result.stdout)).toEqual(refusal);
   });
@@ -143,6 +185,19 @@ describe("CLI read-only mode", () => {
     const result = run(["api", "_apis/example"], { input: "{}", readOnly });
     expect(result.status).toBe(1);
     expect(decode(result.stdout)).toEqual(refusal);
+  });
+
+  it.each([
+    { argv: ["api", "_apis/example"], method: "GET" },
+    { argv: ["api", "GET", "_apis/example"], method: "GET" },
+    { argv: ["api", "HEAD", "_apis/example"], method: "HEAD" },
+    { argv: ["api", "_apis/example", "--method", "OPTIONS"], method: "OPTIONS" },
+  ])("sends read-only $argv to fetch", ({ argv, method }) => {
+    const result = run(argv, { readOnly: "1", recordRequest: true });
+    expect(result.status).toBe(0);
+    expect(decode(result.stdout)).toMatchObject(method === "HEAD"
+      ? { request: { url: apiUrl }, headers: { "x-request-method": "HEAD" } }
+      : { response: { method, url: apiUrl, bodyHex: null } });
   });
 
   it("rejects an unrecognised value before any request", () => {

@@ -154,12 +154,6 @@ describe("api writes", () => {
     await expect(apiCommand(["POST", "_apis/example/items"])).rejects.toMatchObject({ code: "CONFIG_INVALID" });
     expect(mockFetch).not.toHaveBeenCalled();
   });
-
-  it.each(["GET", "HEAD"])("still sends %s when ADO_AXI_READ_ONLY is set", async (method) => {
-    vi.stubEnv("ADO_AXI_READ_ONLY", "1");
-    await apiCommand([method, "_apis/example/items"]);
-    expect(mockFetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method }));
-  });
 });
 
 describe("api requests", () => {
