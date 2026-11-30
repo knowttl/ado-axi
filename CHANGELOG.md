@@ -3,6 +3,15 @@
 All notable changes to ado-axi are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.3](https://github.com/knowttl/ado-axi/compare/v0.5.2...v0.5.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* apply API field selection and report invalid JSON positions ([#24](https://github.com/knowttl/ado-axi/issues/24)) ([b17a1c4](https://github.com/knowttl/ado-axi/commit/b17a1c4dde7f72161eff02dedfb64448334dfe42))
+* report authentication errors for artifact download redirects ([#28](https://github.com/knowttl/ado-axi/issues/28)) ([4807a18](https://github.com/knowttl/ado-axi/commit/4807a1821ddc46d9ff0fde3b7782860c358c356a))
+* report unknown Azure DevOps API paths as not found ([#25](https://github.com/knowttl/ado-axi/issues/25)) ([88e57e3](https://github.com/knowttl/ado-axi/commit/88e57e37ec11a880d1f3690b3f1239be448308e2))
+
 ## [0.5.2](https://github.com/knowttl/ado-axi/compare/v0.5.1...v0.5.2) (2026-11-09)
 
 
