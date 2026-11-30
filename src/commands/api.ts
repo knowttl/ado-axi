@@ -195,6 +195,14 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
     body = parseJsonBody(rawBody);
   }
 
+  const raw = flagBool(args, "raw");
+  const fields = flagList(args, "fields");
+  if (fields !== undefined && (method === "HEAD" || raw)) {
+    throw new AxiError("--fields requires a JSON response", "VALIDATION_ERROR", [
+      "Remove --fields, or drop --raw and use a method other than HEAD",
+    ]);
+  }
+
   const profile = apiUrl
     ? resolveProfile({
         config: flagString(args, "config"),
@@ -259,19 +267,13 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
     apiVersion,
     contentType,
     host,
-    raw: flagBool(args, "raw"),
+    raw,
   };
 
   assertWritesEnabled(!["GET", "HEAD", "OPTIONS"].includes(options.method));
   const paginate = flagBool(args, "paginate");
   if (paginate && (options.method !== "GET" || options.raw || body !== undefined)) {
     throw new AxiError("--paginate requires GET with a JSON response and no body", "VALIDATION_ERROR");
-  }
-  const fields = flagList(args, "fields");
-  if (fields !== undefined && (options.method === "HEAD" || options.raw)) {
-    throw new AxiError("--fields requires a JSON response", "VALIDATION_ERROR", [
-      "Remove --fields, or drop --raw and use a method other than HEAD",
-    ]);
   }
   const url = buildUrl(profile, options);
   let token: string | null = null;

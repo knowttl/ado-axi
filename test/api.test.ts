@@ -220,6 +220,26 @@ describe("api output fields and body validation (issue #23)", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { argv: ["HEAD", "_apis/projects", "--fields=id"], context: "HEAD without an organization" },
+    { argv: ["_apis/projects", "--raw", "--fields="], context: "raw output without an organization" },
+    {
+      argv: ["https://dev.azure.com/acme/_apis/projects", "--method", "head", "--profile", "missing", "--fields=,"],
+      context: "a full URL with an unknown profile",
+    },
+    {
+      argv: ["POST", "_apis/projects", "--org", "acme", "--raw", "--fields=id", "--body", "{}"],
+      context: "a POST with writes disabled",
+    },
+  ])("rejects incompatible --fields for $context", async ({ argv }) => {
+    vi.stubEnv("ADO_AXI_CONFIG", join(dir, "missing.json"));
+    vi.stubEnv("ADO_AXI_ORG", undefined);
+    vi.stubEnv("ADO_AXI_WRITES", "0");
+    await expect(apiCommand(argv)).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: "--fields requires a JSON response" });
+    expect(mockCredential).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it.each([[], ["--fields=,"]].map((flags) => ({ flags })))("preserves a bare array without selected fields $flags", async ({ flags }) => {
     const payload = [environments.value[0], null, 7];
     mockFetch.mockResolvedValue(new Response(JSON.stringify(payload)));
