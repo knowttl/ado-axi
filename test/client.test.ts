@@ -48,16 +48,159 @@ describe("response parsing", () => {
     await expect(request(profile, { path: "_apis/example", method: "DELETE" })).resolves.toBeUndefined();
   });
 
-  it.each([{}, { raw: true }, { binaryMaxBytes: 1024 }])("keeps sign-in pages as authentication errors with %j", async (options) => {
+  it.each([{}, { raw: true }, { binaryMaxBytes: 1024 }])("keeps fixed-route sign-in pages as authentication errors with %j", async (options) => {
     process.env.EXAMPLE_PAT = "secret";
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(
-      "<title>Azure DevOps Services | Sign In</title>",
-      { headers: { "content-type": "text/html" } },
-    )));
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response("<title>Azure DevOps Services | Sign In</title>", {
+        headers: { "content-type": "text/html" },
+      }))
+      .mockResolvedValueOnce(Response.json({ authenticatedUser: { descriptor: "Microsoft.IdentityModel.Claims.ClaimsIdentity;example-user" } })));
 
     await expect(request(profile, { path: "_apis/projects", ...options })).rejects.toMatchObject({
       code: "AUTH_REQUIRED",
     });
+  });
+
+  it("preserves JSON, raw logs, and binary content that quote the sign-in title", async () => {
+    process.env.EXAMPLE_PAT = "secret";
+    const content = "<title>Azure DevOps Services | Sign In</title>";
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ content }))
+      .mockResolvedValueOnce(new Response(content, { headers: { "content-type": "text/plain" } }))
+      .mockResolvedValueOnce(new Response(new TextEncoder().encode(content), { headers: { "content-type": "application/octet-stream" } }));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(request(profile, { path: "_apis/wiki/wikis/docs/pages" })).resolves.toEqual({ content });
+    await expect(request(profile, { path: "_apis/build/builds/1/logs/1", raw: true })).resolves.toBe(content);
+    await expect(request(profile, { path: "_apis/wit/attachments/1", binaryMaxBytes: 1024 }))
+      .resolves.toEqual(Buffer.from(content));
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("unknown API paths (#22)", () => {
+  const signInPage = '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">\n'
+    + '<html lang="en-US"><head><title>\n Azure DevOps Services | Sign In\n</title></head></html>';
+
+  function serveSignInExceptCredentialCheck(): void {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url.startsWith("https://dev.azure.com/example-org/_apis/connectionData?")
+      ? Response.json({ authenticatedUser: { descriptor: "Microsoft.IdentityModel.Claims.ClaimsIdentity;example-user" } })
+      : new Response(signInPage, { headers: { "content-type": "text/html" } })));
+  }
+
+  it.each(["pipelines", "_apis/nope/nothing"])("reports a sign-in page for %s as NOT_FOUND when the credential works", async (path) => {
+    process.env.EXAMPLE_PAT = "secret";
+    serveSignInExceptCredentialCheck();
+
+    await expect(request(profile, { path, project: profile.project, classifyUnknownPath: true })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      suggestions: expect.arrayContaining([expect.stringContaining("paths start with _apis/")]),
+    });
+  });
+
+  it.each([
+    ["pipelines", signInPage],
+    ["_apis/nope/nothing", "Route does not exist"],
+  ])("reports a 404 for %s as NOT_FOUND with the _apis/ hint", async (path, body) => {
+    process.env.EXAMPLE_PAT = "secret";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 404 })));
+
+    await expect(request(profile, { path, project: profile.project, classifyUnknownPath: true })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      suggestions: expect.arrayContaining([expect.stringContaining("paths start with _apis/")]),
+    });
+  });
+
+  it("keeps project guidance when Azure identifies a missing project", async () => {
+    process.env.EXAMPLE_PAT = "secret";
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      message: "TF200016: The following project does not exist: Example Project.",
+    }, { status: 404 })));
+
+    await expect(request(profile, { path: "_apis/pipelines", project: profile.project })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      suggestions: expect.arrayContaining([expect.stringContaining("Project 'Example Project' was not found")]),
+    });
+  });
+
+  it.each([
+    [401, "AUTH_REQUIRED"],
+    [403, "FORBIDDEN"],
+    [404, "NOT_FOUND"],
+  ])("uses HTTP %i even with a sign-in body", async (status, code) => {
+    process.env.EXAMPLE_PAT = "secret";
+    const fetch = vi.fn(async () => new Response(signInPage, { status, headers: { "content-type": "text/html" } }));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(request(profile, { path: "pipelines", classifyUnknownPath: true })).rejects.toMatchObject({ code });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps resource guidance without the _apis/ hint when Azure reports a missing resource on a known route", async () => {
+    process.env.EXAMPLE_PAT = "secret";
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      message: "TF401232: Work item 42 is not available.",
+      typeKey: "WorkItemUnauthorizedAccessException",
+    }, { status: 404 })));
+
+    const error = await request(profile, { path: "_apis/wit/workitems/42" }).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({
+      code: "NOT_FOUND",
+      suggestions: expect.arrayContaining(["Check the org, project, id, and repository name"]),
+    });
+    expect((error as { suggestions: string[] }).suggestions)
+      .not.toContainEqual(expect.stringContaining("paths start with _apis/"));
+  });
+
+  it("keeps binary download failures as API_ERROR", async () => {
+    process.env.EXAMPLE_PAT = "secret";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })));
+
+    await expect(request(profile, { path: "_apis/wit/attachments/1", binaryMaxBytes: 1024 }))
+      .rejects.toMatchObject({ code: "API_ERROR", message: "attachment download failed (HTTP 404)" });
+  });
+
+  it.each([
+    "System:PublicAccess",
+    "System:PublicAccess;aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+  ])("keeps AUTH_REQUIRED for the anonymous identity %s", async (descriptor) => {
+    process.env.EXAMPLE_PAT = "secret";
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response(signInPage, { headers: { "content-type": "text/html" } }))
+      .mockResolvedValueOnce(Response.json({ authenticatedUser: { descriptor } })));
+
+    await expect(request(profile, { path: "pipelines", project: profile.project, classifyUnknownPath: true })).rejects.toMatchObject({
+      code: "AUTH_REQUIRED",
+    });
+  });
+
+  it.each([
+    "_apis/connectionData",
+    "/_apis/connectionData?api-version=7.1-preview",
+    "_apis/%63onnectiondata/",
+  ])("does not probe again when the request already targets %s", async (path) => {
+    process.env.EXAMPLE_PAT = "secret";
+    const fetch = vi.fn(async () => new Response(signInPage, { headers: { "content-type": "text/html" } }));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(request(profile, { path, classifyUnknownPath: true })).rejects.toMatchObject({ code: "AUTH_REQUIRED" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves cancellation during the credential probe", async () => {
+    process.env.EXAMPLE_PAT = "secret";
+    const controller = new AbortController();
+    const reason = new Error("credential probe cancelled");
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response(signInPage, { headers: { "content-type": "text/html" } }))
+      .mockImplementationOnce(async (_url: string, options: RequestInit) => {
+        expect(options.signal).toBe(controller.signal);
+        controller.abort(reason);
+        options.signal?.throwIfAborted();
+      }));
+
+    await expect(request(profile, { path: "pipelines", classifyUnknownPath: true, signal: controller.signal }))
+      .rejects.toBe(reason);
   });
 });
 

@@ -124,10 +124,33 @@ describe("TD-065 run artifacts", () => {
   it("preserves the destination on a sign-in response", async () => {
     const out = join(dir, "artifact.zip");
     await writeFile(out, "original");
-    fetchMock.mockResolvedValueOnce(new Response("<title>Azure DevOps Services | Sign In</title>"));
+    const signIn = () => new Response("<title>Azure DevOps Services | Sign In</title>", {
+      headers: { "content-type": "text/html" },
+    });
+    fetchMock.mockResolvedValueOnce(signIn()).mockResolvedValueOnce(signIn());
     await expect(run(["runs", "artifact", "download", "42", "--name", "drop", "--out", out, "--force"]))
       .rejects.toMatchObject({ code: "AUTH_REQUIRED" });
     expect(await readFile(out, "utf8")).toBe("original");
+  });
+
+  it.each(["document", "redirect"])("keeps AUTH_REQUIRED for an artifact sign-in %s when the org credential works", async (kind) => {
+    const out = join(dir, "artifact.zip");
+    const response = new Response(kind === "document" ? "<title>Azure DevOps Services | Sign In</title>" : null, {
+      status: 203,
+      headers: { "content-type": "text/html" },
+    });
+    if (kind === "redirect") {
+      Object.defineProperties(response, {
+        redirected: { value: true },
+        url: { value: "https://synthetic-org.visualstudio.com/_signin" },
+      });
+    }
+    fetchMock.mockResolvedValueOnce(response)
+      .mockResolvedValueOnce(json({ authenticatedUser: { descriptor: "Microsoft.IdentityModel.Claims.ClaimsIdentity;example-user" } }));
+
+    await expect(run(["runs", "artifact", "download", "42", "--name", "drop", "--out", out]))
+      .rejects.toMatchObject({ code: "AUTH_REQUIRED" });
+    await expect(readFile(out)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it.each([

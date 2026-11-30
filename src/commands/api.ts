@@ -288,6 +288,7 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
     let responseHeaders = new Headers();
     result = await request<unknown>(profile, {
       ...options,
+      classifyUnknownPath: true,
       onHeaders: (headers) => { responseHeaders = headers; },
     });
     if (options.method === "HEAD") {
