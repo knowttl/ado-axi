@@ -8,6 +8,7 @@ vi.mock("../src/lib/stdin.js", () => ({ readStdinIfPiped: vi.fn(async () => unde
 
 import { apiCommand } from "../src/commands/api.js";
 import { resolveCredential } from "../src/lib/auth.js";
+import { readStdinIfPiped } from "../src/lib/stdin.js";
 
 let dir: string;
 const mockCredential = vi.mocked(resolveCredential);
@@ -26,7 +27,8 @@ beforeEach(() => {
   vi.stubEnv("ADO_AXI_CONFIG", file);
   vi.stubEnv("ADO_AXI_ORG", "other-org");
   vi.stubEnv("ADO_AXI_PROJECT", "Environment Project");
-  vi.stubEnv("ADO_AXI_WRITES", "1");
+  vi.stubEnv("ADO_AXI_WRITES", undefined);
+  vi.stubEnv("ADO_AXI_READ_ONLY", undefined);
   mockCredential.mockClear();
   mockFetch.mockReset();
   mockFetch.mockResolvedValue(new Response(JSON.stringify({ value: [] }), { status: 200 }));
@@ -121,6 +123,64 @@ describe("api URL validation", () => {
     await expect(apiCommand([input])).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     expect(mockCredential).not.toHaveBeenCalled();
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("api writes", () => {
+  const payload = { name: "synthetic" };
+  const writes = [
+    { argv: ["POST", "_apis/example/items"], method: "POST" },
+    { argv: ["PATCH", "_apis/example/items/7"], method: "PATCH" },
+    { argv: ["PUT", "_apis/example/items/7"], method: "PUT" },
+    { argv: ["DELETE", "_apis/example/items/7"], method: "DELETE" },
+    { argv: ["_apis/example/items/7", "--method", "patch"], method: "PATCH" },
+    { argv: ["_apis/example/items"], method: "POST" },
+  ];
+
+  it.each(writes)("sends $method for $argv without enabling writes", async ({ argv, method }) => {
+    const result = await apiCommand([...argv, "--body", JSON.stringify(payload)]);
+    const url = `https://dev.azure.com/other-org/Environment%20Project/${argv.find((arg) => arg.startsWith("_apis/"))}?api-version=7.1`;
+    expect(mockFetch).toHaveBeenCalledWith(url, expect.objectContaining({ method, body: JSON.stringify(payload) }));
+    expect(result.request).toEqual({ method, url });
+  });
+
+  it("sends implicit POST from piped stdin without enabling writes", async () => {
+    vi.mocked(readStdinIfPiped).mockResolvedValueOnce(Buffer.from("synthetic-bytes"));
+    await apiCommand(["_apis/example/items", "--content-type", "text"]);
+    expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining("/_apis/example/items?"), expect.objectContaining({
+      method: "POST", body: Buffer.from("synthetic-bytes"),
+    }));
+  });
+
+  it.each(["0", "false", ""])("sends writes when ADO_AXI_READ_ONLY is %j", async (value) => {
+    vi.stubEnv("ADO_AXI_READ_ONLY", value);
+    await apiCommand(["DELETE", "_apis/example/items/7"]);
+    expect(mockFetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: "DELETE" }));
+  });
+
+  it.each(writes.flatMap((write) => ["1", "true", "True"].map((value) => ({ ...write, value }))))(
+    "refuses $method for $argv when ADO_AXI_READ_ONLY is $value",
+    async ({ argv, value }) => {
+      vi.stubEnv("ADO_AXI_READ_ONLY", value);
+      vi.stubEnv("ADO_AXI_WRITES", "1");
+      await expect(apiCommand([...argv, "--body", JSON.stringify(payload)])).rejects.toMatchObject({
+        code: "READ_ONLY", message: "writes are refused in read-only mode",
+      });
+      expect(mockCredential).not.toHaveBeenCalled();
+      expect(mockFetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects an unrecognised ADO_AXI_READ_ONLY value before sending a write", async () => {
+    vi.stubEnv("ADO_AXI_READ_ONLY", "yes");
+    await expect(apiCommand(["POST", "_apis/example/items"])).rejects.toMatchObject({ code: "CONFIG_INVALID" });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it.each(["GET", "HEAD"])("still sends %s when ADO_AXI_READ_ONLY is set", async (method) => {
+    vi.stubEnv("ADO_AXI_READ_ONLY", "1");
+    await apiCommand([method, "_apis/example/items"]);
+    expect(mockFetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method }));
   });
 });
 

@@ -7,7 +7,7 @@ import { resolveProfile } from "../lib/config.js";
 import { profileFromArgs } from "../lib/context.js";
 import { pickFields, truncate } from "../lib/format.js";
 import { readStdinIfPiped } from "../lib/stdin.js";
-import { assertWritesEnabled } from "../lib/writes.js";
+import { assertNotReadOnly } from "../lib/writes.js";
 
 const API_FLAGS = [
   "config",
@@ -274,7 +274,7 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
     raw,
   };
 
-  assertWritesEnabled(!["GET", "HEAD", "OPTIONS"].includes(options.method));
+  assertNotReadOnly(!["GET", "HEAD", "OPTIONS"].includes(options.method));
   const paginate = flagBool(args, "paginate");
   if (paginate && (options.method !== "GET" || options.raw || body !== undefined)) {
     throw new AxiError("--paginate requires GET with a JSON response and no body", "VALIDATION_ERROR");

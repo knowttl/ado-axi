@@ -12,7 +12,8 @@ personal access token).
 
 Install globally for normal use with `npm install -g @knowttl/ado-axi`. If `ado-axi` is not on PATH, prefix commands with `npx -y @knowttl/ado-axi`.
 
-Before running mutations, follow [write enablement](README.md#behavior).
+Before running dedicated mutations, follow [write enablement](README.md#behavior).
+Raw `api` requests send any method without enablement; `ADO_AXI_READ_ONLY=1` refuses every write, including raw `api`.
 
 ## Orientation
 

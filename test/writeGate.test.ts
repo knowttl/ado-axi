@@ -35,15 +35,17 @@ const mutations = [
   ["wiki", "page", "create", "--file", "/absent.md"], ["wiki", "page", "update"],
   ["ref", "create"], ["ref", "delete"], ["refs", "delete"],
   ["config", "init"], ["config", "add"],
+];
+const apiWrites = [
   ["api", "POST", "_apis/example"], ["api", "PATCH", "_apis/example"],
   ["api", "PUT", "_apis/example"], ["api", "DELETE", "_apis/example"],
   ["api", "_apis/example", "--method", "patch"],
   ["api", "_apis/example", "--body", "{}"],
 ];
 
-function run(argv: string[], writes?: string, input = "") {
+function run(argv: string[], writes?: string, input = "", readOnly?: string) {
   const env = {
-    ...process.env, ADO_AXI_WRITES: writes, ADO_AXI_PAT: "synthetic-placeholder",
+    ...process.env, ADO_AXI_WRITES: writes, ADO_AXI_READ_ONLY: readOnly, ADO_AXI_PAT: "synthetic-placeholder",
     ADO_AXI_CONFIG: fileURLToPath(new URL("./fixtures/absent-config.json", import.meta.url)),
   };
   return spawnSync(process.execPath, [
@@ -68,10 +70,45 @@ describe("CLI write enablement", () => {
       .toMatchObject({ code: "WRITES_DISABLED" });
   });
 
-  it("refuses implicit POST from piped stdin before any request", () => {
-    const result = run(["api", "_apis/example"], undefined, "{}");
+  it.each(apiWrites)("lets raw api write %j through without enablement", (...argv) => {
+    const result = run(argv);
+    expect(result.status).toBe(99);
+    expect(decode(result.stdout)).not.toMatchObject({ code: "WRITES_DISABLED" });
+  });
+
+  it("lets implicit POST from piped stdin through without enablement", () => {
+    expect(run(["api", "_apis/example"], undefined, "{}").status).toBe(99);
+  });
+});
+
+describe("CLI read-only mode", () => {
+  const refusal = {
+    error: "writes are refused in read-only mode", code: "READ_ONLY",
+    help: ["Unset ADO_AXI_READ_ONLY to allow writes"],
+  };
+
+  it.each([...mutations, ...apiWrites])("refuses %j before any request even with writes enabled", (...argv) => {
+    const result = run(argv, "1", "", "1");
     expect(result.status).toBe(1);
-    expect(decode(result.stdout)).toMatchObject({ code: "WRITES_DISABLED" });
+    expect(decode(result.stdout)).toEqual(refusal);
+    expect(result.stderr).toBe("");
+  });
+
+  it.each(["1", "true", "TRUE"])("refuses implicit POST from piped stdin when set to %j", (value) => {
+    const result = run(["api", "_apis/example"], undefined, "{}", value);
+    expect(result.status).toBe(1);
+    expect(decode(result.stdout)).toEqual(refusal);
+  });
+
+  it("rejects an unrecognised value before any request", () => {
+    const result = run(["api", "POST", "_apis/example"], undefined, "", "yes");
+    expect(result.status).toBe(1);
+    expect(decode(result.stdout)).toMatchObject({ code: "CONFIG_INVALID" });
+  });
+
+  it.each(["", "0", "false"].map((value) => [value]))("keeps dedicated writes gated when set to %j", (value) => {
+    expect(decode(run(["wi", "delete", "42", "--if-rev", "7"], undefined, "", value).stdout))
+      .toMatchObject({ code: "WRITES_DISABLED" });
   });
 
   it.each(["work-item", "pr", "pipeline", "repo", "ref", "wiki", "config", "api"])("keeps %s help available", (command) => {

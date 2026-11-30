@@ -201,8 +201,10 @@ Unknown aliases and API-rejected reference names produce errors.
   See [wiki commands](https://github.com/knowttl/ado-axi/blob/main/doc/wiki.md) for content files, explicit ETag checks, and page content output.
 - **BREAKING CHANGE: writes default off.** Set `ADO_AXI_WRITES=1` to enable work-item, PR, pipeline, repository, policy, and wiki mutations, `ref create|delete`, and `config init|add`.
   Without that exact value, the CLI refuses these commands before any request or local write with code `WRITES_DISABLED` and an enablement hint.
-  Raw `api` requests also require enablement for methods other than GET, HEAD, and OPTIONS, including implicit POST from a body or piped stdin.
+  Raw `api` requests send every method without enablement, including implicit POST from a body or piped stdin.
   Native read commands, including WIQL queries, and help remain available without enablement.
+- **Explicit read-only mode.** Set `ADO_AXI_READ_ONLY=1` (or `true`) to refuse every write, including raw `api` methods other than GET, HEAD, and OPTIONS and dedicated writes even when `ADO_AXI_WRITES=1`, with code `READ_ONLY`.
+  Unset, empty, `0`, or `false` leaves the CLI open; any other value fails with `CONFIG_INVALID` before a write.
 - **Missing flag values fail.** Value-taking flags such as `--if-rev`, `--old-object-id`, and context
   selectors require a value; a bare flag is a usage error (exit 2), not an omitted guard or selector.
 - **Policy is never bypassed.** `pr complete` sends the current source commit and separates

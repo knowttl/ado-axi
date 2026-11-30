@@ -61,7 +61,7 @@ const AUDIT_HELP: Record<string, string[]> = {
 };
 
 export const TOP_LEVEL_HELP = [
-  "Writes default off: set ADO_AXI_WRITES=1 to enable mutations (including config init|add and raw API non-GET/HEAD/OPTIONS). Reads and help remain available.",
+  "Writes default off: set ADO_AXI_WRITES=1 to enable mutations (including config init|add). Raw api sends any method without enablement. Set ADO_AXI_READ_ONLY=1 to refuse every write, including raw api. Reads and help remain available.",
   "ado-axi                                  # dashboard: your work items, project-active PRs, recent runs",
   "ado-axi work-item list                   # open work items (WIQL under the hood)",
   "ado-axi work-item get <id>               # detail view [--comments] [--full]",
@@ -408,7 +408,7 @@ for (const [command, lines] of Object.entries(AUDIT_HELP)) {
   ].join("\n");
 }
 
-for (const command of ["pr", "pipeline", "repo", "ref", "wiki", "config", "api"]) {
+for (const command of ["pr", "pipeline", "repo", "ref", "wiki", "config"]) {
   COMMAND_HELP[command] += "\nWrites default off: set ADO_AXI_WRITES=1 to enable mutations. Reads and help remain available.";
 }
-COMMAND_HELP.api += "\nRaw API methods other than GET, HEAD, and OPTIONS require enablement, including implicit POST from a body or piped stdin.";
+COMMAND_HELP.api += "\nRaw API requests send every method, including implicit POST from a body or piped stdin, without ADO_AXI_WRITES=1. Set ADO_AXI_READ_ONLY=1 to refuse methods other than GET, HEAD, and OPTIONS.";
