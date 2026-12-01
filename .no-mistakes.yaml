@@ -1,9 +1,16 @@
 no_ci: true
 commands:
   prepare: 'pnpm install --frozen-lockfile --ignore-scripts'
+  lint: 'pnpm run typecheck'
   test: 'pnpm run build && pnpm exec vitest run'
+auto_fix:
+  rebase: 0
+  review: 0
+  test: 0
+  document: 0
+  lint: 0
+  ci: 0
 review:
-  max_fix_rounds: 2
   path_instructions:
     - path: "**"
       instructions: |
