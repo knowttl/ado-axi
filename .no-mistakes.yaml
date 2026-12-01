@@ -3,6 +3,7 @@ commands:
   prepare: 'pnpm install --frozen-lockfile --ignore-scripts'
   test: 'pnpm run build && pnpm exec vitest run'
 review:
+  max_fix_rounds: 2
   path_instructions:
     - path: "**"
       instructions: |
