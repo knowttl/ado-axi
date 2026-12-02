@@ -11,6 +11,17 @@ export interface SelectivePlan {
   fallbackFiles: string[];
 }
 
+export interface DiffResult {
+  mergeBase: string;
+  files: string[];
+}
+
+export interface ExecutionHooks {
+  runTypecheck: () => number;
+  runVitest: (args: string[]) => number;
+  writeStdout?: (text: string) => void;
+}
+
 export const FULL_SUITE_EXACT_FILES: readonly string[] = [
   "package.json",
   "pnpm-lock.yaml",
@@ -19,19 +30,20 @@ export const FULL_SUITE_EXACT_FILES: readonly string[] = [
   "tsconfig.tooling.json",
   ".nvmrc",
   "src/help.ts",
-  "scripts/test-selective.ts",
-  "scripts/check-npm-install.ts",
 ];
 
 export const FULL_SUITE_PREFIXES: readonly string[] = [
   "src/bin/",
   "src/lib/",
+  "scripts/",
   "test/fixtures/",
+  "test/helpers/",
 ];
 
 export const FULL_SUITE_PATTERNS: readonly RegExp[] = [
   /^tsconfig\..+\.json$/,
   /^(?:vitest|vite)\.config\.[^/]+$/,
+  /^test\/(?!.*\.(?:test|spec)\.[cm]?[jt]sx?$).+$/,
 ];
 
 export const DOCS_ONLY_EXACT_FILES: readonly string[] = [
@@ -162,7 +174,7 @@ function parseBaseRef(argv: readonly string[]): string {
   return process.env.SELECTIVE_TEST_BASE ?? "origin/main";
 }
 
-function collectChangedFiles(baseRef: string, cwd: string): { mergeBase: string; files: string[] } | null {
+export function collectChangedFiles(baseRef: string, cwd: string): DiffResult | null {
   const mergeBaseResult = runGit(["merge-base", baseRef, "HEAD"], cwd);
   if (!mergeBaseResult.ok) {
     return null;
@@ -171,7 +183,7 @@ function collectChangedFiles(baseRef: string, cwd: string): { mergeBase: string;
   if (mergeBase === "") {
     return null;
   }
-  const tracked = runGit(["diff", "--name-only", mergeBase], cwd);
+  const tracked = runGit(["diff", "--no-renames", "--name-only", mergeBase], cwd);
   const untracked = runGit(["ls-files", "--others", "--exclude-standard"], cwd);
   if (!tracked.ok || !untracked.ok) {
     return null;
@@ -183,44 +195,50 @@ function collectChangedFiles(baseRef: string, cwd: string): { mergeBase: string;
   return { mergeBase, files };
 }
 
+function runChecks(hooks: ExecutionHooks, vitestArgs: string[]): number {
+  const tcStatus = hooks.runTypecheck();
+  const testStatus = hooks.runVitest(vitestArgs);
+  return tcStatus !== 0 ? tcStatus : testStatus;
+}
+
+export function executeSelective(
+  diff: DiffResult | null,
+  baseRef: string,
+  hooks: ExecutionHooks,
+): number {
+  const write = hooks.writeStdout ?? ((text: string) => { process.stdout.write(text); });
+  if (diff === null) {
+    write(`test:selective: unable to resolve diff against ${baseRef}; falling back to full suite.\n`);
+    return runChecks(hooks, ["run"]);
+  }
+
+  const plan = classifyChanges(diff.files);
+  if (plan.mode === "empty") {
+    write(`test:selective: no changed files against ${baseRef}; skipping typecheck and tests.\n`);
+    return 0;
+  }
+  if (plan.mode === "docs-only") {
+    write(`test:selective: ${plan.reason}; skipping typecheck and tests.\n`);
+    return 0;
+  }
+  if (plan.mode === "full") {
+    write(`test:selective: full-suite fallback (${plan.reason}).\n`);
+    return runChecks(hooks, ["run"]);
+  }
+
+  write(`test:selective: ${plan.reason} (base ${baseRef} -> ${diff.mergeBase.slice(0, 12)}).\n`);
+  return runChecks(hooks, ["run", "--changed", diff.mergeBase]);
+}
+
 export function main(argv: readonly string[] = process.argv.slice(2)): number {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const baseRef = parseBaseRef(argv);
   const vitest = resolveBin(root, "vitest");
   const diff = collectChangedFiles(baseRef, root);
-  if (diff === null) {
-    process.stdout.write(`test:selective: unable to resolve diff against ${baseRef}; falling back to full suite.\n`);
-    const tcStatus = runTypecheck(root);
-    if (tcStatus !== 0) {
-      return tcStatus;
-    }
-    return runStep(vitest, ["run"], root);
-  }
-
-  const plan = classifyChanges(diff.files);
-  if (plan.mode === "empty") {
-    process.stdout.write(`test:selective: no changed files against ${baseRef}; skipping typecheck and tests.\n`);
-    return 0;
-  }
-  if (plan.mode === "docs-only") {
-    process.stdout.write(`test:selective: ${plan.reason}; skipping typecheck and tests.\n`);
-    return 0;
-  }
-  if (plan.mode === "full") {
-    process.stdout.write(`test:selective: full-suite fallback (${plan.reason}).\n`);
-    const tcStatus = runTypecheck(root);
-    if (tcStatus !== 0) {
-      return tcStatus;
-    }
-    return runStep(vitest, ["run"], root);
-  }
-
-  process.stdout.write(`test:selective: ${plan.reason} (base ${baseRef} -> ${diff.mergeBase.slice(0, 12)}).\n`);
-  const tcStatus = runTypecheck(root);
-  if (tcStatus !== 0) {
-    return tcStatus;
-  }
-  return runStep(vitest, ["run", "--changed", diff.mergeBase], root);
+  return executeSelective(diff, baseRef, {
+    runTypecheck: () => runTypecheck(root),
+    runVitest: (args) => runStep(vitest, args, root),
+  });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
