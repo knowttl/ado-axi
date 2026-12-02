@@ -183,14 +183,14 @@ export function collectChangedFiles(baseRef: string, cwd: string): DiffResult | 
   if (mergeBase === "") {
     return null;
   }
-  const tracked = runGit(["diff", "--no-renames", "--name-only", mergeBase], cwd);
-  const untracked = runGit(["ls-files", "--others", "--exclude-standard"], cwd);
+  const tracked = runGit(["diff", "--no-renames", "--name-only", "-z", mergeBase], cwd);
+  const untracked = runGit(["ls-files", "--others", "--exclude-standard", "-z"], cwd);
   if (!tracked.ok || !untracked.ok) {
     return null;
   }
   const files = [
-    ...tracked.stdout.split(/\r?\n/),
-    ...untracked.stdout.split(/\r?\n/),
+    ...tracked.stdout.split("\0"),
+    ...untracked.stdout.split("\0"),
   ];
   return { mergeBase, files };
 }

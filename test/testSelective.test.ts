@@ -147,6 +147,33 @@ describe("test:selective git diff and execution", () => {
     expect(plan.fallbackFiles).toEqual(["test/fixtures/moved.ts"]);
   });
 
+  it("preserves non-ASCII fixture paths unquoted with core.quotePath enabled", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ado-axi-selective-"));
+    tempDirs.push(dir);
+    git(dir, "init", "-b", "main");
+    git(dir, "config", "user.email", "test@example.com");
+    git(dir, "config", "user.name", "Test");
+    git(dir, "config", "core.quotePath", "true");
+    mkdirSync(join(dir, "test", "fixtures"), { recursive: true });
+    writeFileSync(join(dir, "README.md"), "init\n");
+    git(dir, "add", ".");
+    git(dir, "commit", "-m", "init");
+
+    writeFileSync(join(dir, "test", "fixtures", "café.json"), "{}\n");
+    const untrackedDiff = collectChangedFiles("main", dir);
+    expect(untrackedDiff).not.toBeNull();
+    const untrackedPlan = classifyChanges(untrackedDiff!.files);
+    expect(untrackedPlan.mode).toBe("full");
+    expect(untrackedPlan.fallbackFiles).toEqual(["test/fixtures/café.json"]);
+
+    git(dir, "add", ".");
+    const trackedDiff = collectChangedFiles("main", dir);
+    expect(trackedDiff).not.toBeNull();
+    const trackedPlan = classifyChanges(trackedDiff!.files);
+    expect(trackedPlan.mode).toBe("full");
+    expect(trackedPlan.fallbackFiles).toEqual(["test/fixtures/café.json"]);
+  });
+
   it("still runs the full Vitest suite when typecheck fails on a full-suite fallback", () => {
     const vitestCalls: string[][] = [];
     const exitCode = executeSelective(
