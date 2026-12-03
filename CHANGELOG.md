@@ -3,6 +3,13 @@
 All notable changes to ado-axi are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.5](https://github.com/knowttl/ado-axi/compare/v0.5.4...v0.5.5) (2026-12-03)
+
+
+### Features
+
+* add test:selective command with full-suite fallback ([#33](https://github.com/knowttl/ado-axi/issues/33)) ([6706220](https://github.com/knowttl/ado-axi/commit/6706220a58ae7d1e161348634f5d91d44c231851))
+
 ## [0.5.4](https://github.com/knowttl/ado-axi/compare/v0.5.3...v0.5.4) (2026-11-30)
 
 
