@@ -277,6 +277,9 @@ pnpm run build
 pnpm test
 ```
 
+Run `pnpm test:selective` for the full check: typecheck, build and the whole test suite.
+It runs everything because the suite is short, so there is no test selection.
+
 Run `pnpm test:install` to check the published npm package in a clean temporary prefix.
 This check requires network access and is separate from the default test suite.
 
