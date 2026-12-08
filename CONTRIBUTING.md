@@ -16,3 +16,5 @@ Tests are never required first; a change is verified end to end against the beha
 
 Exempt: validation-boundary tests, contract tests against an agreed schema or recording, and regression tests that cite the bug they reproduce.
 <!-- END canonical test-quality rules -->
+
+Merging requires `git push no-mistakes` to pass first.
