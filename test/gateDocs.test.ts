@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const ROOT_FILES = ["AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "README.md"];
+const DOC_DIRS = ["doc", "docs"];
 const GATE_NAME = /(?<![.\w/-])no-mistakes(?![\w-])/i;
 
 function markdownUnder(dir: string): string[] {
@@ -15,11 +16,10 @@ function markdownUnder(dir: string): string[] {
 }
 
 describe("merge gate description", () => {
-  it("never names the retired gate in instruction files or docs", () => {
-    const docs = join(ROOT, "docs");
+  it("never names the retired gate in root instruction files, doc or docs", () => {
     const paths = [
       ...ROOT_FILES.map((file) => join(ROOT, file)).filter(existsSync),
-      ...(existsSync(docs) ? markdownUnder(docs) : []),
+      ...DOC_DIRS.map((dir) => join(ROOT, dir)).filter(existsSync).flatMap(markdownUnder),
     ];
     const offenders = paths.flatMap((path) =>
       readFileSync(path, "utf8")
