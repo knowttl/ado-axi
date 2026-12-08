@@ -1,0 +1,46 @@
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const FILES = ["AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "README.md"];
+const DIRS = ["docs", "doc"];
+const GATE_PHRASES = [
+  "no-mistakes gate",
+  "no-mistakes pipeline",
+  "no-mistakes validates",
+  "validated by no-mistakes",
+  "validated through no-mistakes",
+  "run no-mistakes",
+  "git push no-mistakes",
+  "push to no-mistakes",
+  "through no-mistakes",
+  "via no-mistakes",
+];
+
+function markdownUnder(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return markdownUnder(path);
+    return /\.mdx?$/i.test(name) && !/^CHANGELOG/i.test(name) ? [path] : [];
+  });
+}
+
+describe("merge gate description", () => {
+  it("has no no-mistakes config and no instruction file or doc naming it as the current gate", () => {
+    const paths = [
+      ...FILES.map((file) => join(ROOT, file)).filter(existsSync),
+      ...DIRS.flatMap((dir) => markdownUnder(join(ROOT, dir))),
+    ];
+    const offenders = paths.flatMap((path) =>
+      readFileSync(path, "utf8")
+        .split("\n")
+        .map((line, index) => ({ path, line: index + 1, text: line.toLowerCase() }))
+        .filter(({ text }) => GATE_PHRASES.some((phrase) => text.includes(phrase)))
+        .map(({ path: file, line }) => `${file.slice(ROOT.length + 1)}:${line}`),
+    );
+    if (existsSync(join(ROOT, ".no-mistakes.yaml"))) offenders.push(".no-mistakes.yaml");
+    expect(offenders).toEqual([]);
+  });
+});
