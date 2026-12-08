@@ -18,9 +18,13 @@ const GATE_PHRASES = [
   "via no-mistakes",
 ];
 
+const GATE_PATTERNS = [/no-mistakes\s+(is|as)\s+(the\s+)?(current\s+|merge\s+|local\s+)?(gate|check)/];
+const RETIRED_WORDS = /\b(retired|removed|formerly|previously|replaced|no longer|was|were)\b/;
+
 function describesGate(line: string): boolean {
   const text = line.toLowerCase();
-  return GATE_PHRASES.some((phrase) => text.includes(phrase));
+  if (RETIRED_WORDS.test(text)) return false;
+  return GATE_PHRASES.some((phrase) => text.includes(phrase)) || GATE_PATTERNS.some((pattern) => pattern.test(text));
 }
 
 function markdownUnder(dir: string): string[] {
