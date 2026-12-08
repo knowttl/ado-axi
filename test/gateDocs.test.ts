@@ -18,6 +18,11 @@ const GATE_PHRASES = [
   "via no-mistakes",
 ];
 
+function describesGate(line: string): boolean {
+  const text = line.toLowerCase();
+  return GATE_PHRASES.some((phrase) => text.includes(phrase));
+}
+
 function markdownUnder(dir: string): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir).flatMap((name) => {
@@ -37,10 +42,29 @@ describe("merge gate description", () => {
       readFileSync(path, "utf8")
         .split("\n")
         .map((line, index) => ({ path, line: index + 1, text: line.toLowerCase() }))
-        .filter(({ text }) => GATE_PHRASES.some((phrase) => text.includes(phrase)))
+        .filter(({ text }) => describesGate(text))
         .map(({ path: file, line }) => `${file.slice(ROOT.length + 1)}:${line}`),
     );
     if (existsSync(join(ROOT, ".no-mistakes.yaml"))) offenders.push(".no-mistakes.yaml");
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("gate phrase matching", () => {
+  it("flags a line that states no-mistakes is the current gate", () => {
+    expect(describesGate("no-mistakes is the current gate for this repo.")).toBe(true);
+  });
+
+  it("ignores a line that says the gate was retired", () => {
+    expect(describesGate("The no-mistakes gate was retired in favour of the local check.")).toBe(false);
+  });
+});
+
+describe("full check script", () => {
+  it("installs with the frozen lockfile before typecheck, build and tests", () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+    expect(pkg.scripts["test:selective"]).toBe(
+      "pnpm install --frozen-lockfile --ignore-scripts && pnpm run typecheck && pnpm run build && pnpm test",
+    );
   });
 });
