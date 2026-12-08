@@ -1,0 +1,41 @@
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const ROOT_FILES = ["AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "README.md"];
+const DOC_DIRS = ["doc", "docs"];
+const GATE_NAME = /(?<![.\w/-])no-mistakes(?![\w-])/i;
+
+function markdownUnder(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return path === join(ROOT, "docs", "design") ? [] : markdownUnder(path);
+    return /\.mdx?$/i.test(entry.name) && !/^CHANGELOG/i.test(entry.name) ? [path] : [];
+  });
+}
+
+describe("merge gate description", () => {
+  it("never names the retired gate in root instruction files, doc or docs", () => {
+    const paths = [
+      ...ROOT_FILES.map((file) => join(ROOT, file)).filter(existsSync),
+      ...DOC_DIRS.map((dir) => join(ROOT, dir)).filter(existsSync).flatMap(markdownUnder),
+    ];
+    const offenders = paths.flatMap((path) =>
+      readFileSync(path, "utf8")
+        .split("\n")
+        .flatMap((text, index) => (GATE_NAME.test(text) ? [`${relative(ROOT, path)}:${index + 1}`] : [])),
+    );
+    if (existsSync(join(ROOT, ".no-mistakes.yaml"))) offenders.push(".no-mistakes.yaml");
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe("full check script", () => {
+  it("installs with the frozen lockfile before typecheck, build and tests", () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+    expect(pkg.scripts["test:selective"]).toBe(
+      "pnpm install --frozen-lockfile --ignore-scripts && pnpm run typecheck && pnpm run build && pnpm test",
+    );
+  });
+});
