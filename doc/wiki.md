@@ -46,5 +46,3 @@ Pass the entire value, including quotes; for example, a header value of `"abc"` 
 A missing ETag or stale caller ETag refuses the update.
 A concurrent edit that fails the server's precondition is returned without retrying or dropping the guard.
 Mutation output includes page ID, path, and the new ETag, with a context-preserving read hint.
-
-Merging requires `git push no-mistakes` to pass first.
