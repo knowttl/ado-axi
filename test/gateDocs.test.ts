@@ -58,7 +58,7 @@ describe("merge gate description", () => {
     expect(describesCurrentGate("docs/no-mistakes")).toBe(false);
   });
 
-  it("scans .md and .markdown files in any case and skips only exact CHANGELOG files", () => {
+  it("scans .md, .mdx, and .markdown files in any case and skips only exact CHANGELOG files", () => {
     const dir = mkdtempSync(join(tmpdir(), "gate-docs-"));
     try {
       mkdirSync(join(dir, "nested"), { recursive: true });
@@ -69,12 +69,14 @@ describe("merge gate description", () => {
         "MIXED.Markdown",
         "CHANGELOG",
         "CHANGELOG.md",
+        "CHANGELOG.mdx",
         "changelog.markdown",
         "CHANGELOG-notes.md",
         "changelog.old.md",
         "nested/CHANGELOG.MD",
         "nested/CHANGELOG-2025.markdown",
         "component.mdx",
+        "UPPER.MDX",
         "readme.txt",
       ]) {
         writeFileSync(join(dir, file), "ok\n");
@@ -87,7 +89,9 @@ describe("merge gate description", () => {
         "CHANGELOG-notes.md",
         "MIXED.Markdown",
         "UPPER.MD",
+        "UPPER.MDX",
         "changelog.old.md",
+        "component.mdx",
         "guide.md",
         "nested/CHANGELOG-2025.markdown",
         "notes.markdown",
