@@ -63,6 +63,14 @@ describe("merge gate description", () => {
     expect(describesCurrentGate("no-mistakes is the current gate for this repo.")).toBe(true);
     expect(describesCurrentGate("Before merging, push to the no-mistakes remote.")).toBe(true);
   });
+
+  it("flags current-gate assertions even when a line also contains historical wording", () => {
+    expect(describesCurrentGate("After the old check was removed, push to no-mistakes to merge.")).toBe(true);
+    expect(describesCurrentGate("Our legacy script was replaced; no-mistakes is the current gate.")).toBe(true);
+    expect(describesCurrentGate("no-mistakes is the current gate for the legacy repo.")).toBe(true);
+    expect(describesCurrentGate("no-mistakes was retired in 2025, but use `git push no-mistakes` for hotfixes.")).toBe(true);
+    expect(describesCurrentGate("Once the build ran, push to the no-mistakes remote.")).toBe(true);
+  });
 });
 
 describe("full check script", () => {
