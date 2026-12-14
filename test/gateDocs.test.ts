@@ -6,17 +6,17 @@ import { describe, expect, it } from "vitest";
 const ROOT = resolve(import.meta.dirname, "..");
 const ROOT_FILES = ["AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "README.md"];
 const DOC_DIRS = ["doc", "docs"];
-const GATE_NAME = /(?<![.\w/-])no-mistakes(?![\w-])/i;
+const GATE_NAME = /(?<![\w/-])no-mistakes(?![\w-])/i;
 
 function describesCurrentGate(line: string): boolean {
   return GATE_NAME.test(line);
 }
 
-function markdownUnder(dir: string): string[] {
+function markdownUnder(dir: string, root = ROOT): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) return path === join(ROOT, "docs", "design") ? [] : markdownUnder(path);
-    return /\.mdx?$/i.test(entry.name) && !/^CHANGELOG/i.test(entry.name) ? [path] : [];
+    if (entry.isDirectory()) return path === join(root, "docs", "design") ? [] : markdownUnder(path, root);
+    return /\.(md|markdown)$/i.test(entry.name) && !/^CHANGELOG(\.[^.]+)?$/i.test(entry.name) ? [path] : [];
   });
 }
 
@@ -24,7 +24,7 @@ describe("merge gate description", () => {
   it("never names the retired gate in root instruction files, doc or docs", () => {
     const paths = [
       ...ROOT_FILES.map((file) => join(ROOT, file)).filter(existsSync),
-      ...DOC_DIRS.map((dir) => join(ROOT, dir)).filter(existsSync).flatMap(markdownUnder),
+      ...DOC_DIRS.map((dir) => join(ROOT, dir)).filter(existsSync).flatMap((dir) => markdownUnder(dir)),
     ];
     const offenders = paths.flatMap((path) =>
       readFileSync(path, "utf8")
@@ -94,6 +94,22 @@ describe("merge gate description", () => {
       ]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps docs/design excluded when scanning docs", () => {
+    const root = mkdtempSync(join(tmpdir(), "gate-docs-root-"));
+    try {
+      mkdirSync(join(root, "docs", "design"), { recursive: true });
+      writeFileSync(join(root, "docs", "guide.md"), "ok\n");
+      writeFileSync(join(root, "docs", "design", "old-gate.md"), ".no-mistakes.yaml\n");
+
+      const found = markdownUnder(join(root, "docs"), root)
+        .map((path) => relative(root, path).replaceAll("\\", "/"))
+        .sort();
+      expect(found).toEqual(["docs/guide.md"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });
