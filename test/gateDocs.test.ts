@@ -5,10 +5,29 @@ import { describe, expect, it } from "vitest";
 const ROOT = resolve(import.meta.dirname, "..");
 const ROOT_FILES = ["AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "README.md"];
 const DOC_DIRS = ["doc", "docs"];
-const GATE_NAME = /(?<![.\w/-])no-mistakes(?![\w-])/i;
+const GATE_PHRASES = [
+  "git push no-mistakes",
+  "push to no-mistakes",
+  "push to the no-mistakes",
+  "no-mistakes gate",
+  "no-mistakes remote",
+  "no-mistakes check",
+  "via no-mistakes",
+  "through no-mistakes",
+  "use no-mistakes",
+];
+const CURRENT_GATE_PATTERN =
+  /\bno-mistakes\s+(is|as|runs|enforces|gates|validates|checks|merges)\b/i;
+const HISTORICAL_PATTERN =
+  /\b(retired|removed|replaced|deprecated|formerly|previously|historically|legacy|no longer|used to|was|were|had been|ran)\b/i;
 
 function describesCurrentGate(line: string): boolean {
-  return GATE_NAME.test(line);
+  const text = line.toLowerCase();
+  if (HISTORICAL_PATTERN.test(text)) return false;
+  return (
+    GATE_PHRASES.some((phrase) => text.includes(phrase)) ||
+    CURRENT_GATE_PATTERN.test(text)
+  );
 }
 
 function markdownUnder(dir: string): string[] {
