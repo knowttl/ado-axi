@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -47,6 +48,53 @@ describe("merge gate description", () => {
     expect(describesCurrentGate("Merging requires `git push no-mistakes` to pass first.")).toBe(true);
     expect(describesCurrentGate("no-mistakes is the current gate for this repo.")).toBe(true);
     expect(describesCurrentGate("Run pnpm run test:selective before merge.")).toBe(false);
+  });
+
+  it("flags the gate name when preceded by a dot", () => {
+    expect(describesCurrentGate(".no-mistakes.yaml")).toBe(true);
+    expect(describesCurrentGate("Delete .no-mistakes.yaml from the repo.")).toBe(true);
+    expect(describesCurrentGate("config.no-mistakes")).toBe(true);
+    expect(describesCurrentGate("foo-no-mistakes")).toBe(false);
+    expect(describesCurrentGate("docs/no-mistakes")).toBe(false);
+  });
+
+  it("scans .md and .markdown files in any case and skips only exact CHANGELOG files", () => {
+    const dir = mkdtempSync(join(tmpdir(), "gate-docs-"));
+    try {
+      mkdirSync(join(dir, "nested"), { recursive: true });
+      for (const file of [
+        "guide.md",
+        "UPPER.MD",
+        "notes.markdown",
+        "MIXED.Markdown",
+        "CHANGELOG",
+        "CHANGELOG.md",
+        "changelog.markdown",
+        "CHANGELOG-notes.md",
+        "changelog.old.md",
+        "nested/CHANGELOG.MD",
+        "nested/CHANGELOG-2025.markdown",
+        "component.mdx",
+        "readme.txt",
+      ]) {
+        writeFileSync(join(dir, file), "ok\n");
+      }
+
+      const found = markdownUnder(dir)
+        .map((path) => relative(dir, path).replaceAll("\\", "/"))
+        .sort();
+      expect(found).toEqual([
+        "CHANGELOG-notes.md",
+        "MIXED.Markdown",
+        "UPPER.MD",
+        "changelog.old.md",
+        "guide.md",
+        "nested/CHANGELOG-2025.markdown",
+        "notes.markdown",
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
