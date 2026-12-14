@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = resolve(import.meta.dirname, "..");
 const ROOT_FILES = ["AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "README.md"];
 const DOC_DIRS = ["doc", "docs"];
+const CLAUSE_SPLIT = /[.!?;,()]+|\s+(?:and|but|so)\s+/i;
 const GATE_PHRASES = [
   "git push no-mistakes",
   "push to no-mistakes",
@@ -17,17 +18,23 @@ const GATE_PHRASES = [
   "use no-mistakes",
 ];
 const CURRENT_GATE_PATTERN =
-  /\bno-mistakes\s+(is|as|runs|enforces|gates|validates|checks|merges)\b/i;
-const HISTORICAL_PATTERN =
-  /\b(retired|removed|replaced|deprecated|formerly|previously|historically|legacy|no longer|used to|was|were|had been|ran)\b/i;
+  /\bno-mistakes\s+(?:is(?!\s+no\s+longer)|as|runs|enforces|gates|validates|checks|merges)\b/i;
+const HISTORICAL_AFTER_GATE =
+  /\bno-mistakes(?:\s+(?:gate|remote|check))?\s+(?:was|were|had\s+been|has\s+been|is\s+no\s+longer|ran|checked|gated|enforced|validated|merged|used\s+to)\b/i;
+const HISTORICAL_BEFORE_GATE =
+  /\b(?:retired|removed|replaced|deprecated|dropped|sunset|former|formerly|old|legacy|previous|previously|used\s+to(?:\s+\w+){0,3}|used|pushed|ran|went)\s+(?:the\s+|to\s+|to\s+the\s+|through\s+|through\s+the\s+|via\s+|via\s+the\s+|`?git\s+push\s+)?no-mistakes\b/i;
 
-function describesCurrentGate(line: string): boolean {
-  const text = line.toLowerCase();
-  if (HISTORICAL_PATTERN.test(text)) return false;
+function clauseDescribesCurrentGate(clause: string): boolean {
+  const text = clause.toLowerCase();
+  if (HISTORICAL_AFTER_GATE.test(text) || HISTORICAL_BEFORE_GATE.test(text)) return false;
   return (
     GATE_PHRASES.some((phrase) => text.includes(phrase)) ||
     CURRENT_GATE_PATTERN.test(text)
   );
+}
+
+function describesCurrentGate(line: string): boolean {
+  return line.split(CLAUSE_SPLIT).some(clauseDescribesCurrentGate);
 }
 
 function markdownUnder(dir: string): string[] {
