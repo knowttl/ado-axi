@@ -7,6 +7,10 @@ const ROOT_FILES = ["AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "README.md"];
 const DOC_DIRS = ["doc", "docs"];
 const GATE_NAME = /(?<![.\w/-])no-mistakes(?![\w-])/i;
 
+function describesCurrentGate(line: string): boolean {
+  return GATE_NAME.test(line);
+}
+
 function markdownUnder(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -24,10 +28,21 @@ describe("merge gate description", () => {
     const offenders = paths.flatMap((path) =>
       readFileSync(path, "utf8")
         .split("\n")
-        .flatMap((text, index) => (GATE_NAME.test(text) ? [`${relative(ROOT, path)}:${index + 1}`] : [])),
+        .flatMap((text, index) => (describesCurrentGate(text) ? [`${relative(ROOT, path)}:${index + 1}`] : [])),
     );
     if (existsSync(join(ROOT, ".no-mistakes.yaml"))) offenders.push(".no-mistakes.yaml");
     expect(offenders).toEqual([]);
+  });
+
+  it("allows past-tense historical accounts of when the gate ran", () => {
+    expect(describesCurrentGate("Until December 2026, no-mistakes ran as the merge gate.")).toBe(false);
+    expect(describesCurrentGate("Before December 2026, the no-mistakes gate ran on every push.")).toBe(false);
+    expect(describesCurrentGate("The no-mistakes gate was retired in favour of the local check.")).toBe(false);
+    expect(describesCurrentGate("Previously, contributors used `git push no-mistakes` before merge.")).toBe(false);
+    expect(describesCurrentGate("We used to push to no-mistakes to merge.")).toBe(false);
+    expect(describesCurrentGate("Merging requires `git push no-mistakes` to pass first.")).toBe(true);
+    expect(describesCurrentGate("no-mistakes is the current gate for this repo.")).toBe(true);
+    expect(describesCurrentGate("Before merging, push to the no-mistakes remote.")).toBe(true);
   });
 });
 
