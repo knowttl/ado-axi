@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
@@ -124,5 +125,30 @@ describe("full check script", () => {
     expect(pkg.scripts["test:selective"]).toBe(
       "pnpm install --frozen-lockfile --ignore-scripts && pnpm run typecheck && pnpm run build && pnpm test",
     );
+  });
+
+  it("rejects skipped and todo cases discovered outside test/", () => {
+    const root = mkdtempSync(join(tmpdir(), "gate-vitest-"));
+    try {
+      mkdirSync(join(root, "src"));
+      writeFileSync(join(root, "src", "example.test.ts"), `
+        describe.skipIf(true)("empty fixtures", () => {});
+        describe("nested", () => {
+          it.skip("unfinished", () => {});
+          it.todo("planned");
+        });
+      `);
+      const config = join(ROOT, "vitest.config.ts");
+      const run = spawnSync(process.execPath, [
+        join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--globals", "--root", root,
+        ...(existsSync(config) ? ["--config", config] : []),
+      ], { encoding: "utf8" });
+      expect(run.status, run.stdout + run.stderr).toBe(1);
+      expect(run.stderr).toContain("unfinished");
+      expect(run.stderr).toContain("planned");
+      expect(run.stderr).not.toContain("empty fixtures");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

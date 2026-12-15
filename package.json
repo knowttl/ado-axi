@@ -44,7 +44,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.tooling.json",
     "dev": "tsx src/bin/ado-axi.ts",
-    "test": "vitest run",
+    "test": "vitest run --allowOnly=false",
     "test:selective": "pnpm install --frozen-lockfile --ignore-scripts && pnpm run typecheck && pnpm run build && pnpm test",
     "test:install": "tsx scripts/check-npm-install.ts",
     "test:watch": "vitest",
