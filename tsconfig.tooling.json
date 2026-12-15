@@ -6,6 +6,6 @@
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["benchmark/**/*.ts", "scripts/**/*.ts", "test/fixtures/**/*.ts"],
+  "include": ["benchmark/**/*.ts", "scripts/**/*.ts", "test/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }

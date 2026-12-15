@@ -26,7 +26,7 @@ interface Recording {
   requestBody?: string;
 }
 
-function scrub(recording: Partial<Recording> & { body: unknown }): Recording {
+function scrub(recording: Partial<Omit<Recording, "body">> & { body: unknown }): Recording {
   const scrubber = createScrubber({ rename: RENAME, preserve: [], idOffset: 500_000 });
   return scrubber.scrubCall({
     method: recording.method ?? "GET",

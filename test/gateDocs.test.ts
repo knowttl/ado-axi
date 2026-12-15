@@ -125,4 +125,13 @@ describe("full check script", () => {
       "pnpm install --frozen-lockfile --ignore-scripts && pnpm run typecheck && pnpm run build && pnpm test",
     );
   });
+
+  it("has no unconditionally skipped tests or suites", () => {
+    const dir = join(ROOT, "test");
+    const skipped = /\b(?:it|test|describe|suite)(?:\s*\.\s*\w+)*\s*\.\s*skip\b/;
+    const offenders = readdirSync(dir, { recursive: true, encoding: "utf8" })
+      .filter((file) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(file))
+      .filter((file) => skipped.test(readFileSync(join(dir, file), "utf8")));
+    expect(offenders).toEqual([]);
+  });
 });
