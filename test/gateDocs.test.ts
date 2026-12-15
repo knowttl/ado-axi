@@ -132,6 +132,7 @@ describe("full check script", () => {
     try {
       mkdirSync(join(root, "src"));
       writeFileSync(join(root, "src", "example.test.ts"), `
+        describe.skipIf(true)("empty fixtures", () => {});
         describe("nested", () => {
           it.skip("unfinished", () => {});
           it.todo("planned");
@@ -145,6 +146,7 @@ describe("full check script", () => {
       expect(run.status, run.stdout + run.stderr).toBe(1);
       expect(run.stderr).toContain("unfinished");
       expect(run.stderr).toContain("planned");
+      expect(run.stderr).not.toContain("empty fixtures");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
