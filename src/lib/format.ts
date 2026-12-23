@@ -51,10 +51,6 @@ export function personName(identity: unknown): string {
   return value.displayName ?? value.name ?? value.uniqueName ?? "";
 }
 
-export function emptyState(noun: string, context: string): string {
-  return `0 ${noun} found ${context}`;
-}
-
 export function pickFields<T extends Record<string, unknown>>(
   rows: T[],
   fields: string[] | undefined,
