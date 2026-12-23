@@ -262,6 +262,14 @@ ado-axi repo show <repository-id>
 
 See [audit command reference](docs/AUDIT_READS.md) for every list/show command, required selectors, pagination, and masking rules.
 
+### Command effects
+
+The package ships `command-effects.json`, which labels every command `read`, `write`, `local` or `dynamic`.
+`pnpm run effects` generates it from the write gate in `src/lib/writes.ts`, and a test fails when it is stale or when the help names a command it does not label.
+`config init` and `config add` are `local`: they write only the local profile file, and `ADO_AXI_WRITES=1` still gates them.
+`api` is `dynamic`: GET and HEAD are reads, and every other method is a write.
+Saving an attachment or artifact to a local file is labelled `write`.
+
 ## Design
 
 Built against the ten AXI principles: TOON output, 3-4 field default schemas, truncation with

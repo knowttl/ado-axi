@@ -32,7 +32,8 @@
     "README.md",
     "SKILL.md",
     "LICENSE",
-    "assets"
+    "assets",
+    "command-effects.json"
   ],
   "publishConfig": {
     "access": "public"
@@ -47,6 +48,7 @@
     "test": "vitest run --allowOnly=false",
     "test:selective": "pnpm install --frozen-lockfile --ignore-scripts && pnpm run typecheck && pnpm run build && pnpm test",
     "test:install": "tsx scripts/check-npm-install.ts",
+    "effects": "tsx scripts/command-effects.ts",
     "test:watch": "vitest",
     "bench": "node scripts/benchmark/bench.ts",
     "bench:capture": "node scripts/benchmark/capture.ts",
