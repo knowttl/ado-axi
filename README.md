@@ -233,7 +233,7 @@ Unknown aliases and API-rejected reference names produce errors.
   For Markdown or multiline comments, use a quoted heredoc — never `--body "..."` with backticks,
   `$`, `!`, or quotes. See [safe shell-input guidance](SKILL.md#safe-shell-input).
 - **Markdown comments.** Work item comments use Markdown by default; pass `--format html` only for raw HTML.
-- **Exit codes.** 0 success (including no-ops), 1 runtime error, 2 usage error. `pipeline watch`
+- **Exit codes.** 0 success (including no-ops), 1 runtime error, 2 usage error or an `AUTH_REQUIRED`, `NOT_FOUND`, or `FORBIDDEN` error. `pipeline watch`
   exits non-zero on failed, cancelled, timed-out, and unexpected runs (poll interval and timeout in
   seconds, 10s/1800s by default). It stops when the configured timeout is reached.
 
@@ -286,8 +286,8 @@ This check requires network access and is separate from the default test suite.
 ### Releasing
 
 The `.github/workflows/release-please.yml` workflow manages release pull requests from conventional commits on `main`.
-Merging a release pull request creates the tag and GitHub release, then builds and tests that tag before publishing the packed tarball to npm using OIDC trusted publishing with provenance.
-GitHub Actions checks run only for release publication; run the development checks locally for other changes.
+Merging a release pull request creates the tag and GitHub release, then builds that tag and publishes the packed tarball to npm using OIDC trusted publishing with provenance.
+GitHub Actions runs no tests or type checks, so run the development checks locally before merging any change, including a release pull request.
 
 ## License
 

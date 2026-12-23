@@ -336,7 +336,7 @@ require `json-patch`. Use `--raw` for endpoints that return plain text, such as 
 - In ADO descriptions/comments, `#123` references a work item, `!123` an Azure DevOps PR;
   for GitHub PRs use the full URL, never bare `#123` or `!123`, even when Boards/pipelines run in ADO.
 - Output is TOON on stdout; errors are TOON too, with a `help` list of next steps.
-- Exit codes: 0 success (including no-ops), 1 runtime error, 2 usage error.
+- Exit codes: 0 success (including no-ops), 1 runtime error, 2 usage error or an `AUTH_REQUIRED`, `NOT_FOUND`, or `FORBIDDEN` error.
 - Unknown flags are rejected by name — read the `help` line and retry once.
 - Lists take `--limit` and `--fields a,b`; detail views truncate and take `--full`.
 - On Windows/Git Bash, never pass large or multiline content through a `.cmd` shim as an
