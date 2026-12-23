@@ -266,7 +266,7 @@ See [audit command reference](docs/AUDIT_READS.md) for every list/show command, 
 
 Built against the ten AXI principles: TOON output, 3-4 field default schemas, truncation with
 `--full`, pre-computed aggregates (review tallies, run failure counts, totals), definitive
-empty states, structured errors on stdout with exit code 2 for usage errors, a content-first
+empty states, structured errors on stdout with documented exit codes, a content-first
 no-argument dashboard, contextual next-step hints, and concise per-command help.
 
 ## Development
@@ -287,7 +287,7 @@ This check requires network access and is separate from the default test suite.
 
 The `.github/workflows/release-please.yml` workflow manages release pull requests from conventional commits on `main`.
 Merging a release pull request creates the tag and GitHub release, then builds that tag and publishes the packed tarball to npm using OIDC trusted publishing with provenance.
-GitHub Actions runs no tests or type checks, so run the development checks locally before merging any change, including a release pull request.
+GitHub Actions runs no tests, and it compiles the source only when it publishes a release, so run the development checks locally before merging any change, including a release pull request.
 
 ## License
 
