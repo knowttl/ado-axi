@@ -20,17 +20,3 @@ export function commandHints(profile: ResolvedProfile, args: ParsedArgs): (comma
   return (command) => ["ado-axi", ...command, ...selectors].map((value) =>
     /^[a-zA-Z0-9_./:=-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`).join(" ");
 }
-
-export function subcommandOf(
-  args: ParsedArgs,
-  known: readonly string[],
-  command: string,
-  fallback?: string,
-): string {
-  const sub = args.positionals[0];
-  if (!sub) {
-    if (fallback) return fallback;
-    throw new Error(`missing subcommand for \`${command}\` (expected: ${known.join(" | ")})`);
-  }
-  return sub;
-}
