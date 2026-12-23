@@ -286,8 +286,12 @@ This check requires network access and is separate from the default test suite.
 ### Releasing
 
 The `.github/workflows/release-please.yml` workflow manages release pull requests from conventional commits on `main`.
-Merging a release pull request creates the tag and GitHub release, then builds that tag and publishes the packed tarball to npm using OIDC trusted publishing with provenance.
-GitHub Actions runs no tests, and it compiles the source only when it publishes a release, so run the development checks locally before merging any change, including a release pull request.
+Merging a release pull request creates the tag and GitHub release, then runs `pnpm test:selective` on that tag in a read-only `verify` job.
+Only when `verify` passes does the workflow build that tag and publish the packed tarball to npm using OIDC trusted publishing with provenance.
+GitHub Actions runs no checks for pull requests or ordinary pushes, so run the development checks locally before merging any change.
+If `verify` fails, nothing is published, and the release tag and GitHub release stay without an npm package.
+For a runner or network fault, re-run the failed jobs of that workflow run, which repeats `verify` and then `publish`.
+For a real defect, fix it on `main` and merge the next release pull request, which verifies and publishes the next version.
 
 ## License
 
