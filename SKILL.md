@@ -333,6 +333,8 @@ require `json-patch`. Use `--raw` for endpoints that return plain text, such as 
 
 ## Conventions
 
+- `command-effects.json` in the package labels each command `read`, `write`, `local` or `dynamic`; treat `write` and a non-GET `api` call as changes that need approval.
+
 - In ADO descriptions/comments, `#123` references a work item, `!123` an Azure DevOps PR;
   for GitHub PRs use the full URL, never bare `#123` or `!123`, even when Boards/pipelines run in ADO.
 - Output is TOON on stdout; errors are TOON too, with a `help` list of next steps.

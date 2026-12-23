@@ -1,0 +1,486 @@
+{
+  "generatedBy": "pnpm run effects",
+  "tool": "ado-axi",
+  "effects": {
+    "read": "reads Azure DevOps data and changes nothing",
+    "write": "changes Azure DevOps or saves a local file",
+    "local": "touches only the local profile file and sends nothing to Azure DevOps",
+    "dynamic": "read or write depending on the call; the note says how"
+  },
+  "commands": [
+    {
+      "command": "home",
+      "effect": "read",
+      "note": "reads the dashboard"
+    },
+    {
+      "command": "work-item list",
+      "effect": "read"
+    },
+    {
+      "command": "work-item get",
+      "effect": "read"
+    },
+    {
+      "command": "work-item create",
+      "effect": "write"
+    },
+    {
+      "command": "work-item update",
+      "effect": "write"
+    },
+    {
+      "command": "work-item delete",
+      "effect": "write"
+    },
+    {
+      "command": "work-item comment",
+      "effect": "write"
+    },
+    {
+      "command": "work-item attach",
+      "effect": "write"
+    },
+    {
+      "command": "work-item attachment get",
+      "effect": "write",
+      "note": "with --out, saves the attachment to a local file; changes nothing in Azure DevOps"
+    },
+    {
+      "command": "work-item link list",
+      "effect": "read"
+    },
+    {
+      "command": "work-item link types",
+      "effect": "read"
+    },
+    {
+      "command": "work-item link add",
+      "effect": "write"
+    },
+    {
+      "command": "work-item link remove",
+      "effect": "write"
+    },
+    {
+      "command": "query run",
+      "effect": "read"
+    },
+    {
+      "command": "area list",
+      "effect": "read"
+    },
+    {
+      "command": "iteration list",
+      "effect": "read"
+    },
+    {
+      "command": "pr list",
+      "effect": "read"
+    },
+    {
+      "command": "pr get",
+      "effect": "read"
+    },
+    {
+      "command": "pr comments",
+      "effect": "read"
+    },
+    {
+      "command": "pr checks",
+      "effect": "read"
+    },
+    {
+      "command": "pr diff",
+      "effect": "read"
+    },
+    {
+      "command": "pr create",
+      "effect": "write"
+    },
+    {
+      "command": "pr update",
+      "effect": "write"
+    },
+    {
+      "command": "pr complete",
+      "effect": "write"
+    },
+    {
+      "command": "pr abandon",
+      "effect": "write"
+    },
+    {
+      "command": "pr approve",
+      "effect": "write"
+    },
+    {
+      "command": "pr vote",
+      "effect": "write"
+    },
+    {
+      "command": "pr comment",
+      "effect": "write"
+    },
+    {
+      "command": "pr reviewer list",
+      "effect": "read"
+    },
+    {
+      "command": "pr reviewer add",
+      "effect": "write"
+    },
+    {
+      "command": "pr reviewer remove",
+      "effect": "write"
+    },
+    {
+      "command": "pr thread list",
+      "effect": "read"
+    },
+    {
+      "command": "pr thread resolve",
+      "effect": "write"
+    },
+    {
+      "command": "pr thread reopen",
+      "effect": "write"
+    },
+    {
+      "command": "pr thread reply",
+      "effect": "write"
+    },
+    {
+      "command": "pipeline list",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline show",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline create",
+      "effect": "write"
+    },
+    {
+      "command": "pipeline update",
+      "effect": "write"
+    },
+    {
+      "command": "pipeline delete",
+      "effect": "write"
+    },
+    {
+      "command": "pipeline runs",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline runs tag add",
+      "effect": "write"
+    },
+    {
+      "command": "pipeline runs tag remove",
+      "effect": "write"
+    },
+    {
+      "command": "pipeline runs artifact list",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline runs artifact download",
+      "effect": "write",
+      "note": "saves the artifact to a local file; changes nothing in Azure DevOps"
+    },
+    {
+      "command": "pipeline run",
+      "effect": "write"
+    },
+    {
+      "command": "pipeline logs",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline timeline",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline watch",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline build tag add",
+      "effect": "write"
+    },
+    {
+      "command": "pipeline build tag remove",
+      "effect": "write"
+    },
+    {
+      "command": "pipeline build cancel",
+      "effect": "write"
+    },
+    {
+      "command": "pipeline folder list",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline folder create",
+      "effect": "write"
+    },
+    {
+      "command": "pipeline folder delete",
+      "effect": "write"
+    },
+    {
+      "command": "pipeline release list",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline release show",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline release create",
+      "effect": "write"
+    },
+    {
+      "command": "pipeline variable list",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline variable-group list",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline variable-group show",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline agent list",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline agent show",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline pool list",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline pool show",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline queue list",
+      "effect": "read"
+    },
+    {
+      "command": "pipeline queue show",
+      "effect": "read"
+    },
+    {
+      "command": "test results",
+      "effect": "read"
+    },
+    {
+      "command": "repo list",
+      "effect": "read"
+    },
+    {
+      "command": "repo show",
+      "effect": "read"
+    },
+    {
+      "command": "repo branches",
+      "effect": "read"
+    },
+    {
+      "command": "repo file",
+      "effect": "read"
+    },
+    {
+      "command": "repo create",
+      "effect": "write"
+    },
+    {
+      "command": "repo update",
+      "effect": "write"
+    },
+    {
+      "command": "repo delete",
+      "effect": "write"
+    },
+    {
+      "command": "repo import",
+      "effect": "write"
+    },
+    {
+      "command": "repo policy list",
+      "effect": "read"
+    },
+    {
+      "command": "repo policy show",
+      "effect": "read"
+    },
+    {
+      "command": "repo policy create",
+      "effect": "write"
+    },
+    {
+      "command": "repo policy update",
+      "effect": "write"
+    },
+    {
+      "command": "repo policy delete",
+      "effect": "write"
+    },
+    {
+      "command": "ref list",
+      "effect": "read"
+    },
+    {
+      "command": "ref create",
+      "effect": "write"
+    },
+    {
+      "command": "ref delete",
+      "effect": "write"
+    },
+    {
+      "command": "wiki list",
+      "effect": "read"
+    },
+    {
+      "command": "wiki page get",
+      "effect": "read"
+    },
+    {
+      "command": "wiki page create",
+      "effect": "write"
+    },
+    {
+      "command": "wiki page update",
+      "effect": "write"
+    },
+    {
+      "command": "project list",
+      "effect": "read"
+    },
+    {
+      "command": "project show",
+      "effect": "read"
+    },
+    {
+      "command": "security group list",
+      "effect": "read"
+    },
+    {
+      "command": "security group show",
+      "effect": "read"
+    },
+    {
+      "command": "security membership list",
+      "effect": "read"
+    },
+    {
+      "command": "security permission list",
+      "effect": "read"
+    },
+    {
+      "command": "security permission show",
+      "effect": "read"
+    },
+    {
+      "command": "service-endpoint list",
+      "effect": "read"
+    },
+    {
+      "command": "service-endpoint show",
+      "effect": "read"
+    },
+    {
+      "command": "variable-group list",
+      "effect": "read"
+    },
+    {
+      "command": "variable-group show",
+      "effect": "read"
+    },
+    {
+      "command": "agent list",
+      "effect": "read"
+    },
+    {
+      "command": "agent show",
+      "effect": "read"
+    },
+    {
+      "command": "pool list",
+      "effect": "read"
+    },
+    {
+      "command": "pool show",
+      "effect": "read"
+    },
+    {
+      "command": "queue list",
+      "effect": "read"
+    },
+    {
+      "command": "queue show",
+      "effect": "read"
+    },
+    {
+      "command": "user list",
+      "effect": "read"
+    },
+    {
+      "command": "user show",
+      "effect": "read"
+    },
+    {
+      "command": "team list",
+      "effect": "read"
+    },
+    {
+      "command": "team member list",
+      "effect": "read"
+    },
+    {
+      "command": "api",
+      "effect": "dynamic",
+      "note": "resolved per call: GET and HEAD are reads, and every other method is a write; the write setting does not gate it"
+    },
+    {
+      "command": "doctor",
+      "effect": "read",
+      "note": "checks authentication for every profile"
+    },
+    {
+      "command": "config list",
+      "effect": "local",
+      "note": "reads the local profile file"
+    },
+    {
+      "command": "config show",
+      "effect": "local",
+      "note": "reads the local profile file"
+    },
+    {
+      "command": "config init",
+      "effect": "local",
+      "note": "writes the local profile file and sends nothing to Azure DevOps; the write setting still gates it"
+    },
+    {
+      "command": "config add",
+      "effect": "local",
+      "note": "writes the local profile file and sends nothing to Azure DevOps; the write setting still gates it"
+    },
+    {
+      "command": "config path",
+      "effect": "local",
+      "note": "prints the local profile file path"
+    }
+  ]
+}
