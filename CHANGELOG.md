@@ -3,6 +3,26 @@
 All notable changes to ado-axi are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0](https://github.com/knowttl/ado-axi/compare/v0.5.4...v0.6.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* dedicated writes no longer need ADO_AXI_WRITES=1. Outside hosted runs, an unset ADO_AXI_WRITES, 1 or true allows dedicated and raw api writes, 0 or false refuses both, and any other value (for example an empty value or yes) fails with CONFIG_INVALID and refuses the write. Set ADO_AXI_WRITES=0 to keep dedicated writes refused. ADO_AXI_READ_ONLY=1 refuses every Azure DevOps write and config init|add, as before, and now also refuses raw api OPTIONS outside hosted runs. Outside hosted runs, config init and config add no longer need ADO_AXI_WRITES=1. Vendor secrets in output, including sig= values, URL user information and secrets in non-JSON text, are now shown as ***, so set "showSecrets": true on the file profile, or ADO_AXI_SHOW_SECRETS=1 without a file profile, to see them, and raw writes to _apis/tokens routes need it. Set ADO_AXI_HOSTED=1 to keep every earlier rule: only ADO_AXI_WRITES=1 allows dedicated writes and config init|add, raw api writes are refused only by ADO_AXI_READ_ONLY, raw OPTIONS stays a read, and with showSecrets absent the output is as before. The tool's own token is now also hidden with percent escapes in any case and as exact base64 text, in hosted runs too.
+
+### Features
+
+* add test:selective command with full-suite fallback ([#33](https://github.com/knowttl/ado-axi/issues/33)) ([6706220](https://github.com/knowttl/ado-axi/commit/6706220a58ae7d1e161348634f5d91d44c231851))
+* label every command read, write, local or dynamic ([#47](https://github.com/knowttl/ado-axi/issues/47)) ([c5cc46a](https://github.com/knowttl/ado-axi/commit/c5cc46a291166dfa4dd2c0490895f1f0ab87a7c0))
+* let the account's permissions decide writes, with a secrets switch ([#48](https://github.com/knowttl/ado-axi/issues/48)) ([273ae19](https://github.com/knowttl/ado-axi/commit/273ae1999696d5f89c9b2cac7fb335d82ab36bc4))
+
+
+### Bug Fixes
+
+* **help:** remove duplicated api example and doubled conjunction ([#42](https://github.com/knowttl/ado-axi/issues/42)) ([fac7cf5](https://github.com/knowttl/ado-axi/commit/fac7cf51912830749f1adf7c4fcf105fd549cca1))
+* shorten only paths under the home directory ([#44](https://github.com/knowttl/ado-axi/issues/44)) ([82ab7cc](https://github.com/knowttl/ado-axi/commit/82ab7cc958ce8fb021d5741adda71e0c12569df1))
+* tighten retired-gate matcher and markdown doc filters ([#39](https://github.com/knowttl/ado-axi/issues/39)) ([f311200](https://github.com/knowttl/ado-axi/commit/f311200ee61a9997f784bd4387f0764efda85af3))
+
 ## [0.5.4](https://github.com/knowttl/ado-axi/compare/v0.5.3...v0.5.4) (2026-11-30)
 
 
