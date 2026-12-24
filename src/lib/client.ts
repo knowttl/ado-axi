@@ -1,5 +1,6 @@
 import { AxiError } from "axi-sdk-js";
 import { resolveCredential } from "./auth.js";
+import { cut, hideSecretText, redactOwnText } from "./secrets.js";
 import type { ResolvedProfile } from "./config.js";
 import { ADO_HOSTS, assertRelativeApiPath, normalizeOrg, type AdoHost } from "./adoUrl.js";
 
@@ -241,13 +242,13 @@ function translateError(
   requestPath: string,
 ): AxiError {
   if (response.status === 401) return authRequired(profile);
-  let message = text.slice(0, 400);
+  let message = cut(hideSecretText(redactOwnText(text)), 400);
   let typeKey: string | undefined;
   let hasApiMessage = false;
   try {
     const parsed = JSON.parse(text) as { message?: string; typeKey?: string };
     if (parsed.message) {
-      message = parsed.message;
+      message = hideSecretText(parsed.message);
       hasApiMessage = true;
     }
     typeKey = parsed.typeKey;

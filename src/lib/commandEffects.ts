@@ -130,15 +130,15 @@ export const LOCAL_COMMANDS: Readonly<Record<string, string>> = {
   "config list": "reads the local profile file",
   "config show": "reads the local profile file",
   "config path": "prints the local profile file path",
-  "config init": "writes the local profile file and sends nothing to Azure DevOps; the write setting still gates it",
-  "config add": "writes the local profile file and sends nothing to Azure DevOps; the write setting still gates it",
+  "config init": "writes the local profile file and sends nothing to Azure DevOps. ADO_AXI_READ_ONLY refuses it, and ADO_AXI_WRITES gates it only in hosted runs",
+  "config add": "writes the local profile file and sends nothing to Azure DevOps. ADO_AXI_READ_ONLY refuses it, and ADO_AXI_WRITES gates it only in hosted runs",
 };
 export const LOCAL_FILE_WRITES: Readonly<Record<string, string>> = {
   "work-item attachment get": "with --out, saves the attachment to a local file; changes nothing in Azure DevOps",
   "pipeline runs artifact download": "saves the artifact to a local file; changes nothing in Azure DevOps",
 };
 const DYNAMIC: Readonly<Record<string, string>> = {
-  api: "resolved per call: GET and HEAD are reads, and every other method is a write; the write setting does not gate it",
+  api: "resolved per call: GET and HEAD are reads, and every other method is a write. ADO_AXI_READ_ONLY refuses writes, and ADO_AXI_WRITES=0 or false refuses them outside hosted runs",
 };
 const NOTES: Readonly<Record<string, string>> = {
   home: "reads the dashboard",
@@ -158,6 +158,17 @@ export function commandEffect(leaf: string): CommandEffectRow {
   return { command: leaf, effect: write ? "write" : "read", ...(note ? { note } : {}) };
 }
 
+/** Raw api methods with their effect. Any method not listed is a write. */
+export const RAW_METHODS: Readonly<Record<string, "read" | "write">> = {
+  GET: "read",
+  HEAD: "read",
+  POST: "write",
+  PUT: "write",
+  PATCH: "write",
+  DELETE: "write",
+  OPTIONS: "write",
+};
+
 export function commandEffectsDocument(): Record<string, unknown> {
   return {
     generatedBy: "pnpm run effects",
@@ -168,6 +179,8 @@ export function commandEffectsDocument(): Record<string, unknown> {
       local: "touches only the local profile file and sends nothing to Azure DevOps",
       dynamic: "read or write depending on the call; the note says how",
     },
+    unknown: "write",
+    rawMethods: RAW_METHODS,
     commands: COMMAND_LEAVES.map(commandEffect),
   };
 }

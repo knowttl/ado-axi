@@ -7,16 +7,16 @@ Artifact file upload remains subject to the clean API support limitation documen
 ado-axi wiki list --limit 20
 ado-axi wiki page get --wiki <wiki-id> --path /Home
 ado-axi wiki page get --wiki <wiki-id> --path /Home --full
-ADO_AXI_WRITES=1 ado-axi wiki page create --wiki <wiki-id> --path /Home --file ./Home.md
-ADO_AXI_WRITES=1 ado-axi wiki page update --wiki <wiki-id> --path /Home --content '# Updated page'
-ADO_AXI_WRITES=1 ado-axi wiki page update --wiki <wiki-id> --path /Home --file ./Home.md --if-match '"<page-etag>"'
+ado-axi wiki page create --wiki <wiki-id> --path /Home --file ./Home.md
+ado-axi wiki page update --wiki <wiki-id> --path /Home --content '# Updated page'
+ado-axi wiki page update --wiki <wiki-id> --path /Home --file ./Home.md --if-match '"<page-etag>"'
 ```
 
 ## Context and reads
 
 Use `--org`, `--project`, `--profile`, and `--config` as for other commands.
 Follow-up commands preserve the selected context and quote shell arguments safely.
-Wiki list and page get are read-only and stay available without `ADO_AXI_WRITES=1`.
+Wiki list and page get are read-only and stay available when writes are refused.
 
 List returns at most `--limit` rows, defaulting to 100, with a total and omitted count.
 Its default columns are ID, name, and type.
@@ -32,7 +32,7 @@ API error details are withheld to protect secrets.
 
 ## Create and update
 
-Both mutations pass the shared default-off `ADO_AXI_WRITES=1` boundary before file reads, credentials, or HTTP requests.
+Both mutations pass the shared [write settings](../README.md#behavior) before file reads, credentials, or HTTP requests.
 Supply exactly one content source: `--content <text>` or `--file <UTF-8-Markdown-path>`.
 An explicit empty `--content=` is accepted.
 

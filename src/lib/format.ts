@@ -1,3 +1,5 @@
+import { cut, hideStringSecrets, printedLength, redactOwnText } from "./secrets.js";
+
 export const DEFAULT_TRUNCATE = 1200;
 
 export interface Truncated {
@@ -6,11 +8,13 @@ export interface Truncated {
   total: number;
 }
 
+/** The own credential and vendor secrets in the text are hidden before cutting, so a cut never leaves part of one behind. */
 export function truncate(value: string, limit = DEFAULT_TRUNCATE): Truncated {
-  const total = value.length;
+  value = hideStringSecrets(redactOwnText(value));
+  const total = printedLength(value);
   if (total <= limit) return { text: value, truncated: false, total };
   return {
-    text: `${value.slice(0, limit)}\n... (truncated, ${total} chars total)`,
+    text: `${cut(value, limit)}\n... (truncated, ${total} chars total)`,
     truncated: true,
     total,
   };

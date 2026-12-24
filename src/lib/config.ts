@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { AxiError } from "axi-sdk-js";
 import { normalizeOrg } from "./adoUrl.js";
+import { noteProfile } from "./secrets.js";
 
 export type AuthMode = "az" | "pat";
 
@@ -13,6 +14,8 @@ export interface Profile {
   patEnv?: string;
   project?: string;
   description?: string;
+  /** Show vendor secret values in output. Absent means hidden. */
+  showSecrets?: boolean;
 }
 
 export interface ConfigFile {
@@ -59,6 +62,11 @@ export function loadConfig(explicit?: string): { path: string; config?: ConfigFi
         "Set 'org' to an organization name or organization-root URL",
       ]);
     }
+    if (profile.showSecrets !== undefined && typeof profile.showSecrets !== "boolean") {
+      throw new AxiError(`profile '${name}' has a non-boolean showSecrets`, "VALIDATION_ERROR", [
+        "Set 'showSecrets' to true or false, or remove it to keep secret values hidden",
+      ]);
+    }
     profile.org = normalizeOrg(profile.org);
   }
   return { path, config: parsed };
@@ -83,6 +91,12 @@ export interface ProfileFlags {
  * config defaultProfile > the only profile in the config.
  */
 export function resolveProfile(flags: ProfileFlags = {}): ResolvedProfile {
+  const profile = selectProfile(flags);
+  noteProfile(profile);
+  return profile;
+}
+
+function selectProfile(flags: ProfileFlags): ResolvedProfile {
   flags = { ...flags, org: flags.org === undefined ? undefined : normalizeOrg(flags.org) };
   const { path, config } = loadConfig(flags.config);
 

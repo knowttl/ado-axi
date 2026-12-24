@@ -1,6 +1,7 @@
 import spawn from "cross-spawn";
 import { AxiError } from "axi-sdk-js";
 import type { ResolvedProfile } from "./config.js";
+import { registerOwnSecret } from "./secrets.js";
 
 /** Azure DevOps AAD resource id — constant across all tenants. */
 const ADO_RESOURCE = "499b84ac-1321-427f-aa17-267ca6975798";
@@ -40,7 +41,10 @@ function patCredential(profile: ResolvedProfile): Credential {
       ],
     );
   }
-  return { header: `Basic ${Buffer.from(`:${pat}`).toString("base64")}`, mode: "pat" };
+  const basic = Buffer.from(`:${pat}`).toString("base64");
+  registerOwnSecret(pat);
+  registerOwnSecret(basic);
+  return { header: `Basic ${basic}`, mode: "pat" };
 }
 
 async function azCredential(profile: ResolvedProfile, signal?: AbortSignal): Promise<Credential> {
@@ -50,6 +54,7 @@ async function azCredential(profile: ResolvedProfile, signal?: AbortSignal): Pro
     const stdout = await runAz(azArgs, signal);
     const parsed = JSON.parse(stdout) as { accessToken?: string };
     if (!parsed.accessToken) throw new Error("no accessToken in response");
+    registerOwnSecret(parsed.accessToken);
     return { header: `Bearer ${parsed.accessToken}`, mode: "az" };
   } catch (err) {
     signal?.throwIfAborted();

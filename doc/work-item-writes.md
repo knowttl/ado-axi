@@ -9,7 +9,7 @@ ado-axi work-item attach 42 --file ./evidence.bin --comment "Test evidence" --if
 ado-axi work-item attachment get 42 --name evidence.bin --out ./download.bin
 ```
 
-`attach` requires `ADO_AXI_WRITES=1` and a readable regular local file.
+`attach` is a write and needs a readable regular local file.
 Temporary paths supplied by a host work like any other local path.
 The upload name is the path's basename.
 Uploads and downloads are limited to 25 MiB (26,214,400 bytes).
@@ -25,7 +25,7 @@ Re-read the work item and inspect its relations before retrying.
 Reuse that URL in an AttachedFile relation through `ado-axi api PATCH _apis/wit/workitems/<id> --content-type json-patch --body '<json-patch>'`, with a `test /rev` operation followed by the relation addition.
 Rerunning `attach` uploads a new copy; it does not reuse the previously uploaded attachment.
 
-`attachment get` remains available with writes disabled.
+`attachment get` remains available when writes are refused.
 It selects AttachedFile relations by exact name and refuses duplicate names, listing candidate attachment IDs and URLs.
 Use `work-item link list <id> --full` to inspect names and comments.
 The download defaults to `./<name>`; use `--out <path>` to select a destination.

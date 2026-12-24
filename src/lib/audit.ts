@@ -3,6 +3,7 @@ import { flagBool, flagList, flagNumber, flagString, type ParsedArgs } from "./a
 import { request, type RequestOptions } from "./client.js";
 import type { ResolvedProfile } from "./config.js";
 import { pickFields, truncate } from "./format.js";
+import { empty, HIDDEN, isSecretField, REDACTED, secretMode } from "./secrets.js";
 
 export type AuditRecord = Record<string, unknown>;
 
@@ -73,6 +74,8 @@ export async function auditList(
 export function safeAudit(value: unknown, args: ParsedArgs): unknown {
   const limit = auditLimit(args);
   const full = flagBool(args, "full");
+  const show = secretMode() === "show";
+  const legacy = secretMode() === "legacy";
   function safe(item: unknown): unknown {
     if (typeof item === "string") return full ? item : truncate(item, 1200).text;
     if (Array.isArray(item)) {
@@ -83,11 +86,13 @@ export function safeAudit(value: unknown, args: ParsedArgs): unknown {
     const record = item as AuditRecord;
     const out: AuditRecord = {};
     for (const [key, child] of Object.entries(record)) {
-      if (/authorization|credential|password|secret|accesstoken|refreshtoken|privatekey|certificate|providerdata|capabilities/i.test(key) && key !== "isSecret") {
-        out[key] = "***";
-      } else if (key === "value" && record.isSecret === true) {
-        out[key] = "***";
-      } else if (typeof child === "string" && /(?:url|uri)$|^href$/i.test(key) && URL.canParse(child)) {
+      // Audit reads hide at least what release 1.x hid, and also every name the shared matcher knows.
+      if (!show && child !== REDACTED && ((/authorization|credential|password|secret|accesstoken|refreshtoken|privatekey|certificate|providerdata|capabilities/i.test(key) && key !== "isSecret")
+        || (key === "value" && record.isSecret === true)
+        || (!legacy && (isSecretField(key) || (key === "value" && typeof record.name === "string" && isSecretField(record.name)))))) {
+        // An empty value is masked as release 1.x did, without a notice about a hidden secret.
+        out[key] = empty(child) ? REDACTED : HIDDEN;
+      } else if (!show && typeof child === "string" && /(?:url|uri)$|^href$/i.test(key) && URL.canParse(child)) {
         const url = new URL(child);
         const hasUserinfo = Boolean(url.username || url.password);
         url.username = "";

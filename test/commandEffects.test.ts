@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { COMMAND_HELP, TOP_LEVEL_HELP } from "../src/help.js";
 import {
   COMMAND_LEAVES,
@@ -9,7 +9,8 @@ import {
   commandEffect,
   commandEffectsDocument,
 } from "../src/lib/commandEffects.js";
-import { isWriteCommand } from "../src/lib/writes.js";
+import { RAW_METHODS } from "../src/lib/commandEffects.js";
+import { isRawWriteMethod, isWriteCommand } from "../src/lib/writes.js";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -53,14 +54,26 @@ describe("command effects", () => {
     }
   });
 
-  it("labels config init and config add local while the write setting still gates them", () => {
+  it("labels config init and config add local and keeps them out of the Azure DevOps write list", () => {
     for (const leaf of ["config init", "config add"]) {
       expect(commandEffect(leaf).effect).toBe("local");
-      expect(isWriteCommand("config", [leaf.split(" ")[1]!])).toBe(true);
+      expect(isWriteCommand("config", [leaf.split(" ")[1]!])).toBe(false);
     }
     expect(commandEffect("config list").effect).toBe("local");
     expect(commandEffect("api").effect).toBe("dynamic");
     expect(commandEffect("pipeline runs artifact download").effect).toBe("write");
+  });
+
+  it("labels raw api methods as the raw write gate treats them, and an unknown entry as a write", () => {
+    const document = commandEffectsDocument();
+    expect(document.unknown).toBe("write");
+    expect(document.rawMethods).toEqual(RAW_METHODS);
+    for (const [method, effect] of Object.entries(RAW_METHODS)) {
+      expect(isRawWriteMethod(method) ? "write" : "read", method).toBe(effect);
+    }
+    vi.stubEnv("ADO_AXI_HOSTED", undefined);
+    for (const method of ["OPTIONS", "TRACE", "PROPFIND", "options"]) expect(isRawWriteMethod(method), method).toBe(true);
+    vi.unstubAllEnvs();
   });
 
   it("covers every command path the help names", () => {

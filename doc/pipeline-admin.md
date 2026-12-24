@@ -1,6 +1,6 @@
 # Pipeline administration (TD-065)
 
-Before running mutations, follow [write enablement](../README.md#behavior).
+Mutations follow the [write settings](../README.md#behavior).
 
 ```sh
 ado-axi pipeline create --definition '{"name":"Synthetic CI","type":"build","queue":{"id":1},"repository":{"id":"11111111-1111-4111-8111-111111111111","type":"TfsGit"},"process":{"type":2,"yamlFilename":"azure-pipelines.yml"}}'

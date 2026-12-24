@@ -15,6 +15,7 @@ import { poolCommand } from "../src/commands/pool.js";
 import { queueCommand } from "../src/commands/queue.js";
 import { userCommand } from "../src/commands/user.js";
 import { teamCommand } from "../src/commands/team.js";
+import { present } from "../src/lib/secrets.js";
 
 const context = ["--org", "synthetic-org", "--project", "SyntheticProject"];
 const secret = "synthetic-secret-never-output";
@@ -165,18 +166,25 @@ describe("TD-064 bounded audit lists", () => {
 });
 
 describe("TD-064 audit details", () => {
+  it("hides the shared matcher's names and keeps capabilities and providerData hidden", async () => {
+    respond("/synthetic-org/_apis/distributedtask/pools/2/agents/3", { id: 3, status: "online", apiKey: "synthetic-audit-key",
+      sessionToken: "synthetic-audit-session", systemCapabilities: { "Agent.Name": "synthetic" }, providerData: { region: "synthetic" } });
+    const result = present(await agentCommand(["show", "3", "--pool", "2", "--full", ...context]), true) as Record<string, any>;
+    expect(result.agent).toMatchObject({ id: 3, status: "online", apiKey: "***", sessionToken: "***", systemCapabilities: "***", providerData: "***" });
+  });
+
   it.each([
     { mode: "default", flags: [] },
     { mode: "full", flags: ["--full"] },
-  ])("strips only structured URL userinfo in $mode output", async ({ flags }) => {
+  ])("strips structured URL userinfo and hides signatures and free-text userinfo in $mode output", async ({ flags }) => {
     const url = `https://user:${secret}@example.com/repo?sig=synthetic-signature#section`;
-    const clean = "https://example.com/repo?sig=synthetic-signature#section";
-    const description = `[repository](${url})`;
+    const clean = "https://example.com/repo?sig=***#section";
+    const description = "[repository](https://***@example.com/repo?sig=***#section)";
     respond("/synthetic-org/SyntheticProject/_apis/git/repositories/synthetic-repo", {
       ...repo, url, remoteUrl: url, _links: { web: { href: url } }, sources: [{ uri: url }],
-      webUrl: "https://EXAMPLE.com", malformedUrl: "not a URL", password: secret, variables, description,
+      webUrl: "https://EXAMPLE.com", malformedUrl: "not a URL", password: secret, variables, description: `[repository](${url})`,
     });
-    const result = await repoCommand(["show", "synthetic-repo", ...context, ...flags]);
+    const result = present(await repoCommand(["show", "synthetic-repo", ...context, ...flags]), true) as Record<string, unknown>;
     expect(result.repo).toMatchObject({ url: clean, remoteUrl: clean, _links: { web: { href: clean } },
       sources: [{ uri: clean }], webUrl: "https://EXAMPLE.com", malformedUrl: "not a URL", password: "***",
       variables: [{ name: "environment", value: "test", isSecret: false },
@@ -188,8 +196,8 @@ describe("TD-064 audit details", () => {
     respond("/synthetic-org/SyntheticProject/_apis/git/policy/configurations", { value: [{ ...policy,
       url: `https://user:${secret}@example.com/policy?sig=synthetic-signature`, password: secret,
     }] });
-    expect(await repoCommand(["policy", "list", "--repo", "synthetic-repo", ...context, "--fields", "url,password"]))
-      .toMatchObject({ policies: [{ url: "https://example.com/policy?sig=synthetic-signature", password: "***" }] });
+    expect(present(await repoCommand(["policy", "list", "--repo", "synthetic-repo", ...context, "--fields", "url,password"]), true))
+      .toMatchObject({ policies: [{ url: "https://example.com/policy?sig=***", password: "***" }] });
   });
 
   it.each([
@@ -207,14 +215,14 @@ describe("TD-064 audit details", () => {
     { name: "repo", command: repoCommand, argv: ["show", "synthetic-repo"], path: "/synthetic-org/SyntheticProject/_apis/git/repositories/synthetic-repo", body: repo, key: "repo", expected: repo },
   ])("shows $name metadata without secrets under --full", async ({ command, argv, path, body, key, expected }) => {
     respond(path, body);
-    const result = await command([...argv, ...context, "--full"]);
+    const result = present(await command([...argv, ...context, "--full"]), true) as Record<string, unknown>;
     expect(result[key]).toMatchObject(expected);
     expect(encode(result)).not.toContain(secret);
   });
 
   it("masks pipeline variables before --fields and preserves safe values", async () => {
     respond("/synthetic-org/SyntheticProject/_apis/build/definitions/9", definition);
-    const result = await pipelineCommand(["variable", "list", "--pipeline", "9", ...context, "--full", "--fields", "name,value"]);
+    const result = present(await pipelineCommand(["variable", "list", "--pipeline", "9", ...context, "--full", "--fields", "name,value"]), true);
     expect(result).toMatchObject({ count: "3 of 3 variables", omitted: 0,
       variables: [{ name: "environment", value: "test" }, { name: "credential", value: "***" }, { name: "absentSecret", value: "***" }] });
     expect(encode(result)).not.toContain(secret);

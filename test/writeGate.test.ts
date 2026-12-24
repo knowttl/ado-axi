@@ -36,8 +36,8 @@ const mutations = [
   ["repos", "policy", "create"], ["repos", "policy", "update", "7"], ["repos", "policy", "delete", "7"],
   ["wiki", "page", "create", "--file", "/absent.md"], ["wiki", "page", "update"],
   ["ref", "create"], ["ref", "delete"], ["refs", "delete"],
-  ["config", "init"], ["config", "add"],
 ];
+const localConfig = [["config", "init"], ["config", "add"]];
 const inputFile = fileURLToPath(new URL("./fixtures/repo-admin-config.json", import.meta.url));
 const missingInput = fileURLToPath(new URL("./fixtures/absent-input.bin", import.meta.url));
 const apiUrl = "https://dev.azure.com/synthetic-org/SyntheticProject/_apis/example?api-version=7.1";
@@ -57,10 +57,12 @@ function cli(argv: string[], options: {
   readOnly?: string;
   includeContext?: boolean;
   recordRequest?: boolean;
+  hosted?: boolean;
 } = {}) {
-  const { writes, input = "", readOnly, includeContext = true, recordRequest = false } = options;
+  const { writes, input = "", readOnly, includeContext = true, recordRequest = false, hosted = false } = options;
   const env = {
     ...process.env, ADO_AXI_WRITES: writes, ADO_AXI_READ_ONLY: readOnly, ADO_AXI_PAT: "synthetic-placeholder",
+    ADO_AXI_HOSTED: hosted ? "1" : undefined, ADO_AXI_SHOW_SECRETS: undefined,
     ADO_SYNTHETIC_ORG_PAT: undefined, ADO_AXI_ORG: undefined,
     ADO_AXI_CONFIG: fileURLToPath(new URL("./fixtures/absent-config.json", import.meta.url)),
   };
@@ -78,8 +80,18 @@ function run(argv: string[], options?: Parameters<typeof cli>[1]) {
 }
 
 describe("CLI write enablement", () => {
-  it.each(mutations)("refuses disabled mutation %j before any request", (...argv) => {
-    const result = run(argv);
+  it.each(mutations)("refuses mutation %j before any request when ADO_AXI_WRITES=0", (...argv) => {
+    const result = run(argv, { writes: "0" });
+    expect(result.status).toBe(1);
+    expect(decode(result.stdout)).toEqual({
+      error: "writes are disabled", code: "WRITES_DISABLED",
+      help: ["Unset ADO_AXI_WRITES, or set it to 1 or true, to allow writes"],
+    });
+    expect(result.stderr).toBe("");
+  });
+
+  it.each([...mutations, ...localConfig])("keeps hosted mutation %j refused while ADO_AXI_WRITES is unset", (...argv) => {
+    const result = run(argv, { hosted: true });
     expect(result.status).toBe(1);
     expect(decode(result.stdout)).toEqual({
       error: "writes are disabled", code: "WRITES_DISABLED",
@@ -88,9 +100,52 @@ describe("CLI write enablement", () => {
     expect(result.stderr).toBe("");
   });
 
-  it.each(["", "0", "true", "01"])("requires the exact enablement value instead of %j", (value) => {
+  it("sends a dedicated write when no setting restricts it", () => {
+    const result = run(["pipeline", "build", "tag", "add", "101", "--tag", "verified"], { recordRequest: true });
+    expect(result.status).toBe(0);
+    expect(decode(result.stdout)).toEqual({ tagged: { run: 101, tag: "verified", outcome: "added" } });
+  });
+
+  it.each(localConfig)("runs local %j outside hosted runs with ADO_AXI_WRITES=0", (...argv) => {
+    const result = run(argv, { writes: "0", includeContext: false });
+    expect(decode(result.stdout)).not.toMatchObject({ code: "WRITES_DISABLED" });
+  });
+
+  it.each(["0", "false", "FALSE"])("refuses dedicated writes when ADO_AXI_WRITES is %j", (value) => {
     expect(decode(run(["wi", "delete", "42", "--if-rev", "7"], { writes: value }).stdout))
       .toMatchObject({ code: "WRITES_DISABLED" });
+  });
+
+  it.each(["0", "false"])("refuses raw api writes outside hosted runs when ADO_AXI_WRITES is %j", (value) => {
+    const result = run(["api", "DELETE", "_apis/example"], { writes: value, recordRequest: true });
+    expect(result.status).toBe(1);
+    expect(decode(result.stdout)).toMatchObject({ code: "WRITES_DISABLED" });
+  });
+
+  it.each(["1", "true", "TRUE"])("sends raw api writes outside hosted runs when ADO_AXI_WRITES is %j", (value) => {
+    const result = run(["api", "DELETE", "_apis/example"], { writes: value, recordRequest: true });
+    expect(result.status).toBe(0);
+    expect(decode(result.stdout)).toMatchObject({ response: { method: "DELETE" } });
+  });
+
+  it.each(["", "01", "yes"])("rejects ADO_AXI_WRITES=%j as a configuration error before any request", (value) => {
+    for (const argv of [["wi", "delete", "42", "--if-rev", "7"], ["api", "DELETE", "_apis/example"]]) {
+      const result = run(argv, { writes: value });
+      expect(result.status).toBe(1);
+      expect(decode(result.stdout)).toEqual({ error: "ADO_AXI_WRITES must be 1, true, 0 or false", code: "CONFIG_INVALID",
+        help: ["Unset ADO_AXI_WRITES or set it to 1, true, 0 or false"] });
+    }
+  });
+
+  it.each(["", "true", "TRUE", "01"])("keeps hosted dedicated writes refused when ADO_AXI_WRITES is %j", (value) => {
+    expect(decode(run(["wi", "delete", "42", "--if-rev", "7"], { writes: value, hosted: true }).stdout))
+      .toMatchObject({ code: "WRITES_DISABLED" });
+  });
+
+  it("keeps hosted raw api writes ungated by ADO_AXI_WRITES", () => {
+    const result = run(["api", "DELETE", "_apis/example"], { writes: "0", hosted: true, recordRequest: true });
+    expect(result.status).toBe(0);
+    expect(decode(result.stdout)).toMatchObject({ response: { method: "DELETE", url: apiUrl } });
   });
 
   it.each(apiWrites)("sends $argv without write enablement", ({ argv, method, bodyHex }) => {
@@ -155,7 +210,7 @@ describe("CLI read-only mode", () => {
     help: ["Unset ADO_AXI_READ_ONLY to allow writes"],
   };
 
-  it.each([...mutations, ...apiWrites.map(({ argv }) => argv)])("refuses %j before any request even with writes enabled", (...argv) => {
+  it.each([...mutations, ...apiWrites.map(({ argv }) => argv), ["api", "_apis/example", "--method", "OPTIONS"]])("refuses %j before any request even with writes enabled", (...argv) => {
     const result = run(argv, { writes: "1", readOnly: "1" });
     expect(result.status).toBe(1);
     expect(decode(result.stdout)).toEqual(refusal);
@@ -191,7 +246,6 @@ describe("CLI read-only mode", () => {
     { argv: ["api", "_apis/example"], method: "GET" },
     { argv: ["api", "GET", "_apis/example"], method: "GET" },
     { argv: ["api", "HEAD", "_apis/example"], method: "HEAD" },
-    { argv: ["api", "_apis/example", "--method", "OPTIONS"], method: "OPTIONS" },
   ])("sends read-only $argv to fetch", ({ argv, method }) => {
     const result = run(argv, { readOnly: "1", recordRequest: true });
     expect(result.status).toBe(0);
@@ -206,14 +260,19 @@ describe("CLI read-only mode", () => {
     expect(decode(result.stdout)).toMatchObject({ code: "CONFIG_INVALID" });
   });
 
-  it.each(["", "0", "false"])("keeps dedicated writes gated when set to %j", (readOnly) => {
-    expect(decode(run(["wi", "delete", "42", "--if-rev", "7"], { readOnly }).stdout))
+  it.each(["", "0", "false"])("keeps hosted dedicated writes gated when set to %j", (readOnly) => {
+    expect(decode(run(["wi", "delete", "42", "--if-rev", "7"], { readOnly, hosted: true }).stdout))
       .toMatchObject({ code: "WRITES_DISABLED" });
+  });
+
+  it.each(localConfig)("refuses local %j", (...argv) => {
+    const result = run(argv, { readOnly: "1", includeContext: false });
+    expect(decode(result.stdout)).toEqual(refusal);
   });
 
   it.each(["work-item", "pr", "pipeline", "repo", "ref", "wiki", "config", "api"])("keeps %s help available", (command) => {
     const result = run([command, "--help"]);
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("ADO_AXI_WRITES=1");
+    expect(result.stdout).toContain("ADO_AXI_WRITES");
   });
 });

@@ -7,6 +7,16 @@
     "local": "touches only the local profile file and sends nothing to Azure DevOps",
     "dynamic": "read or write depending on the call; the note says how"
   },
+  "unknown": "write",
+  "rawMethods": {
+    "GET": "read",
+    "HEAD": "read",
+    "POST": "write",
+    "PUT": "write",
+    "PATCH": "write",
+    "DELETE": "write",
+    "OPTIONS": "write"
+  },
   "commands": [
     {
       "command": "home",
@@ -450,7 +460,7 @@
     {
       "command": "api",
       "effect": "dynamic",
-      "note": "resolved per call: GET and HEAD are reads, and every other method is a write; the write setting does not gate it"
+      "note": "resolved per call: GET and HEAD are reads, and every other method is a write. ADO_AXI_READ_ONLY refuses writes, and ADO_AXI_WRITES=0 or false refuses them outside hosted runs"
     },
     {
       "command": "doctor",
@@ -470,12 +480,12 @@
     {
       "command": "config init",
       "effect": "local",
-      "note": "writes the local profile file and sends nothing to Azure DevOps; the write setting still gates it"
+      "note": "writes the local profile file and sends nothing to Azure DevOps. ADO_AXI_READ_ONLY refuses it, and ADO_AXI_WRITES gates it only in hosted runs"
     },
     {
       "command": "config add",
       "effect": "local",
-      "note": "writes the local profile file and sends nothing to Azure DevOps; the write setting still gates it"
+      "note": "writes the local profile file and sends nothing to Azure DevOps. ADO_AXI_READ_ONLY refuses it, and ADO_AXI_WRITES gates it only in hosted runs"
     },
     {
       "command": "config path",

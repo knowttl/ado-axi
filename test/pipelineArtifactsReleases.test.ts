@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decode } from "@toon-format/toon";
 import { pipelineCommand } from "../src/commands/pipeline.js";
 import { clearCredentialCache } from "../src/lib/auth.js";
+import { present, resetSecretState } from "../src/lib/secrets.js";
 
 const context = ["--org", "synthetic-org", "--project", "SyntheticProject"];
 const fetchMock = vi.fn<typeof fetch>();
@@ -192,9 +193,21 @@ describe("TD-065 Classic releases", () => {
     expect(await run(["release", "list"])).toMatchObject({ count: "0 of 0 releases", releases: [], omitted: 0 });
   });
 
+  it("masks link names too, and a hosted run without showSecrets keeps the earlier rule", async () => {
+    const body = { ...release, artifacts: [{ alias: "drop", downloadLink: `https://example.com/drop?sig=${secret}` }] };
+    fetchMock.mockResolvedValueOnce(json(body));
+    expect(present(await run(["release", "show", "12", "--full"]), true))
+      .toMatchObject({ release: { artifacts: [{ alias: "drop", downloadLink: "***" }] } });
+    vi.stubEnv("ADO_AXI_HOSTED", "1");
+    resetSecretState();
+    fetchMock.mockResolvedValueOnce(json(body));
+    expect(present(await run(["release", "show", "12", "--full"]), true))
+      .toMatchObject({ release: { artifacts: [{ alias: "drop", downloadLink: `https://example.com/drop?sig=${secret}` }] } });
+  });
+
   it("masks release secrets and URLs under --full and bounds nested environments", async () => {
     fetchMock.mockResolvedValueOnce(json({ ...release, environments: [...release.environments, { id: 2, name: "Prod", status: "notStarted" }] }));
-    const result = await run(["release", "show", "12", "--full", "--limit", "1"]);
+    const result = present(await run(["release", "show", "12", "--full", "--limit", "1"]), true);
     expect(result).toMatchObject({ release: { id: 12, url: "***", _links: "***",
       variables: [{ name: "token", value: "***", isSecret: true }],
       environments: { items: [{ name: "Test", status: "succeeded" }], total: 2, omitted: 1 } } });
