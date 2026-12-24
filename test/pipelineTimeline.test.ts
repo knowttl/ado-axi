@@ -4,6 +4,7 @@ vi.mock("../src/lib/client.js", () => ({ request: vi.fn() }));
 
 import { pipelineCommand } from "../src/commands/pipeline.js";
 import { request } from "../src/lib/client.js";
+import { present, SECRETS_HIDDEN } from "../src/lib/secrets.js";
 
 const mockRequest = vi.mocked(request);
 const context = ["--org", "test-org", "--project", "Project"];
@@ -145,6 +146,25 @@ describe("pipeline logs --failed-only", () => {
     });
     expect(result.log).toMatchObject({ id: 7, step: "dotnet build", result: "failed" });
     expect(result.help?.[0]).toContain("dotnet test (--log 9)");
+  });
+
+  it("hides secrets in the log text with showSecrets off", async () => {
+    mockRequest
+      .mockResolvedValueOnce({ value: [{ id: 5 }] })
+      .mockResolvedValueOnce("step one\nAuthorization: Bearer synthetic-log-token\nclient_secret=synthetic-log-secret\nstep two\n");
+    const result = present(await pipelineCommand(["logs", "42", ...context]), true) as Record<string, any>;
+    expect(result.content).toBe("step one\nAuthorization: Bearer ***\nclient_secret=***\nstep two\n");
+    expect(result.help).toContain(SECRETS_HIDDEN);
+  });
+
+  it("hides a private key over the whole log before it takes the tail", async () => {
+    const key = ["-----BEGIN PRIVATE KEY-----", "c3ludGhldGljLWtleS1ib2R5", "c3ludGhldGljLWtleS1lbmQ", "-----END PRIVATE KEY-----"];
+    mockRequest
+      .mockResolvedValueOnce({ value: [{ id: 5 }] })
+      .mockResolvedValueOnce(["step one", ...key, "step two"].join("\n"));
+    const result = present(await pipelineCommand(["logs", "42", "--tail", "3", ...context]), true) as Record<string, any>;
+    expect(result.content).not.toContain("c3ludGhldGlj");
+    expect(result.help).toContain(SECRETS_HIDDEN);
   });
 
   it("returns a definitive empty state when nothing failed", async () => {

@@ -4,13 +4,16 @@ import { assertAuditPositionals, auditLimit, auditList, auditOutput, auditReques
 import { request } from "../lib/client.js";
 import { requireProject } from "../lib/config.js";
 import { profileFromArgs } from "../lib/context.js";
+import { secretMode } from "../lib/secrets.js";
 
-/** Release artifacts and environments include service URLs and secret variables, including under --full. */
+/** Release artifacts and environments include service URLs, links and secret variables, including under --full. */
 function releaseOutput(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(releaseOutput);
   if (!value || typeof value !== "object") return value;
+  // A hosted run without showSecrets keeps the earlier rule, which did not cover link names.
+  const link = secretMode() === "legacy" ? /url|uri|href|_links/i : /url|uri|href|link/i;
   return Object.fromEntries(Object.entries(value).map(([key, child]) => [
-    key, /url|uri|href|_links/i.test(key) ? "***" : releaseOutput(child),
+    key, link.test(key) ? "***" : releaseOutput(child),
   ]));
 }
 

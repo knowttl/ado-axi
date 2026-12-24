@@ -335,12 +335,13 @@ describe("api output fields and body validation (issue #23)", () => {
     },
     {
       argv: ["POST", "_apis/projects", "--org", "acme", "--raw", "--fields=id", "--body", "{}"],
-      context: "a POST with writes disabled",
+      context: "a hosted POST with ADO_AXI_WRITES=0",
     },
   ])("rejects incompatible --fields for $context", async ({ argv }) => {
     vi.stubEnv("ADO_AXI_CONFIG", join(dir, "missing.json"));
     vi.stubEnv("ADO_AXI_ORG", undefined);
     vi.stubEnv("ADO_AXI_WRITES", "0");
+    vi.stubEnv("ADO_AXI_HOSTED", "1");
     await expect(apiCommand(argv)).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: "--fields requires a JSON response" });
     expect(mockCredential).not.toHaveBeenCalled();
     expect(mockFetch).not.toHaveBeenCalled();

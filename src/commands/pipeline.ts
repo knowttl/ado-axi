@@ -11,6 +11,7 @@ import { poolCommand } from "./pool.js";
 import { queueCommand } from "./queue.js";
 import { pipelineAdminCommand } from "./pipelineAdmin.js";
 import { pipelineArtifactCommand } from "./pipelineArtifact.js";
+import { hideSecretText, redactOwnText } from "../lib/secrets.js";
 import { releaseCommand } from "./release.js";
 
 const LIST_FLAGS = ["limit", "name"];
@@ -615,7 +616,9 @@ async function buildLogs(args: ReturnType<typeof parseArgs>): Promise<Record<str
   const tail = flagNumber(args, "tail") ?? 120;
   const lines = content.split("\n");
   const full = flagBool(args, "full");
-  const selected = full ? lines : lines.slice(-tail);
+  // Hide over the whole log first, so a tail that starts inside a private key never shows its body.
+  const hiddenLines = hideSecretText(redactOwnText(content)).split("\n");
+  const selected = full ? hiddenLines : hiddenLines.slice(-tail);
   const text = truncate(selected.join("\n"), full ? Number.MAX_SAFE_INTEGER : 8000);
 
   const out: Record<string, unknown> = {

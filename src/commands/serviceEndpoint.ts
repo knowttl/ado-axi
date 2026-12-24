@@ -3,6 +3,7 @@ import { assertKnownFlags, parseArgs } from "../lib/args.js";
 import { assertAuditPositionals, auditId, auditLimit, auditList, auditOutput, auditRequest, safeAudit, type AuditRecord } from "../lib/audit.js";
 import { requireProject } from "../lib/config.js";
 import { profileFromArgs } from "../lib/context.js";
+import { empty, HIDDEN, REDACTED, secretMode } from "../lib/secrets.js";
 
 export async function serviceEndpointCommand(argv: string[]): Promise<AuditRecord> {
   const args = parseArgs(argv);
@@ -21,8 +22,10 @@ export async function serviceEndpointCommand(argv: string[]): Promise<AuditRecor
   return auditOutput("endpoints", { ...result, rows: result.rows.map((row) => endpoint(row, args)) }, args, ["id", "name", "type", "isReady"]);
 }
 
-/** Connection URLs/data may carry embedded credentials. Never return these free-form fields. */
+/** Connection URLs/data may carry embedded credentials, so they are shown only with showSecrets on. */
 function endpoint(value: AuditRecord, args: ReturnType<typeof parseArgs>): AuditRecord {
+  if (secretMode() === "show") return safeAudit(value, args) as AuditRecord;
   const { authorization, data, url, ...metadata } = value;
-  return safeAudit({ ...metadata, authorization: "***", data: "***", url: "***" }, args) as AuditRecord;
+  const mask = (field: unknown) => (empty(field) ? REDACTED : HIDDEN);
+  return safeAudit({ ...metadata, authorization: mask(authorization), data: mask(data), url: mask(url) }, args) as AuditRecord;
 }

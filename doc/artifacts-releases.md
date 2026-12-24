@@ -9,12 +9,12 @@ ado-axi pipeline runs artifact download 42 --name drop --out ./drop.zip
 ado-axi pipeline runs artifact download 42 --name drop --out ./drop.zip --force
 ado-axi pipeline release list --definition 4 --limit 20
 ado-axi pipeline release show 12 --full
-ADO_AXI_WRITES=1 ado-axi pipeline release create --definition 4 --draft true
-ADO_AXI_WRITES=1 ado-axi pipeline release create --definition 4 --description 'Verified deployment' --artifacts '[{"alias":"_CI","instanceReference":{"id":"42"}}]'
+ado-axi pipeline release create --definition 4 --draft true
+ado-axi pipeline release create --definition 4 --description 'Verified deployment' --artifacts '[{"alias":"_CI","instanceReference":{"id":"42"}}]'
 ```
 
-Artifact list/download and release list/show remain remote reads and work without `ADO_AXI_WRITES=1`.
-Release create passes through the shared, default-off write boundary before authentication or HTTP requests.
+Artifact list/download and release list/show remain remote reads.
+Release create passes the shared write settings before authentication or HTTP requests.
 These release commands address the Classic Releases service at `vsrm.dev.azure.com`, rather than YAML pipeline deployments.
 
 ## Artifact downloads
@@ -44,6 +44,7 @@ They count continuation pages while retaining at most `--limit` rows, defaulting
 `--full` expands fields without expanding that row bound.
 Release detail truncates long strings by default and bounds nested collections with the same `--limit`.
 Secret variables, authorization fields, and URLs are masked before output, including with `--full` or selected list fields.
+URL fields stay masked even with `showSecrets` on.
 API failure details are withheld because those details can echo secrets.
 
 Create requires a numeric release definition ID.

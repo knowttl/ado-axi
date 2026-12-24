@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -26,12 +27,12 @@ it.each(["_apis/example/items", "https://dev.azure.com/acme/Selected%20Project/_
     ], { cwd: dir, encoding: "utf8", timeout: 10_000, input: "",
       env: { ...process.env, ADO_AXI_ORG: "other-org", ADO_AXI_PROJECT: "Environment Project",
         ADO_AXI_CONFIG: fileURLToPath(new URL("./fixtures/repo-admin-config.json", import.meta.url)),
-        ADO_AXI_PAT: "synthetic-fallback-pat", SELECTED_PAT: "synthetic-selected-pat", ADO_AXI_WRITES: "0" } });
+        ADO_AXI_PAT: "synthetic-fallback-pat", SELECTED_PAT: "synthetic-selected-pat", ADO_AXI_WRITES: "0", ADO_AXI_HOSTED: undefined } });
     const url = "https://dev.azure.com/acme/Selected%20Project/_apis/example/items?api-version=7.1";
     expect(result.status, result.stdout + result.stderr).toBe(0);
     expect(decode(result.stdout)).toEqual({
       request: { method: "GET", url },
-      response: { method: "GET", url, authorization: `Basic ${Buffer.from(":synthetic-selected-pat").toString("base64")}` },
+      response: { method: "GET", url, credentialDigest: createHash("sha256").update(`Basic ${Buffer.from(":synthetic-selected-pat").toString("base64")}`).digest("hex") },
     });
   },
 );

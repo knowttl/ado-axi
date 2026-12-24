@@ -65,11 +65,11 @@ Omit `-g` to install the skill for the current project only.
 Profiles live in `~/.ado-axi/config.json` (override with `./ado-axi.config.json` or
 `$ADO_AXI_CONFIG`):
 
-Configuration writes require [write enablement](#behavior).
+`config init` and `config add` change only the local profile file, and `ADO_AXI_READ_ONLY=1` refuses them.
 
 ```sh
-ADO_AXI_WRITES=1 ado-axi config init --org acme --project Platform --name acme --auth az
-ADO_AXI_WRITES=1 ado-axi config init --org contoso --project Web --name contoso --auth pat --pat-env ADO_CONTOSO_PAT
+ado-axi config init --org acme --project Platform --name acme --auth az
+ado-axi config init --org contoso --project Web --name contoso --auth pat --pat-env ADO_CONTOSO_PAT
 ado-axi doctor
 ```
 
@@ -112,7 +112,7 @@ ado-axi work-item update 4211 --add-tags agent-claimed --if-rev 7   # compare-an
 ado-axi work-item link add 4211 --pr 812                            # attach the pull request
 ado-axi work-item link list 4211
 ado-axi work-item link types
-ADO_AXI_WRITES=1 ado-axi work-item attach 4211 --file ./evidence.png --comment "Test evidence" --if-rev 7
+ado-axi work-item attach 4211 --file ./evidence.png --comment "Test evidence" --if-rev 7
 ado-axi work-item attachment get 4211 --name evidence.png --out ./download.png
 ado-axi query run "Shared Queries/Open bugs" --limit 10
 ado-axi area list --depth 2
@@ -192,23 +192,35 @@ Unknown aliases and API-rejected reference names produce errors.
   See [pipeline administration](https://github.com/knowttl/ado-axi/blob/main/doc/pipeline-admin.md) for JSON definitions, revision guards, delete confirmations, and bounded folder reads.
 - **Artifacts and releases (TD-065 slice 2 of 4).** List run artifacts, download a named ZIP to explicit `--out`, and list/show/create Classic releases.
   Downloads cap at 100 MiB, report byte counts, and never overwrite without `--force`.
-  Artifact reads/downloads and release list/show work with writes disabled; release create requires `ADO_AXI_WRITES=1`.
+  Artifact reads/downloads and release list/show are reads, and release create is a write.
   See [artifacts and releases](https://github.com/knowttl/ado-axi/blob/main/doc/artifacts-releases.md) for commands, deployment behavior, and the artifact upload limitation.
-- **Repository and policy administration (TD-065 slice 3 of 4).** Repository create/update/delete/import and policy create/update/delete use the same default-off write boundary.
+- **Repository and policy administration (TD-065 slice 3 of 4).** Repository create/update/delete/import and policy create/update/delete use the same write settings.
   See [repository administration](https://github.com/knowttl/ado-axi/blob/main/doc/repository-admin.md) for JSON policy settings, revision behavior, import authentication, and concurrency limits.
 - **Wiki administration (TD-065 slice 4 of 4).** List wikis and read/create/update pages with content previews and ETag update guards.
-  Reads work with writes disabled; page create/update require `ADO_AXI_WRITES=1`.
+  List and page get are reads, and page create/update are writes.
   See [wiki commands](https://github.com/knowttl/ado-axi/blob/main/doc/wiki.md) for content files, explicit ETag checks, and page content output.
-- **Dedicated writes default off.** Set `ADO_AXI_WRITES=1` to enable work-item, PR, pipeline, repository, policy, and wiki mutations, `ref create|delete`, and `config init|add`.
-  Without that exact value, the CLI refuses these commands before any request or local write with code `WRITES_DISABLED` and an enablement hint.
-  Native read commands, including WIQL queries, and help remain available without enablement.
-- **Raw `api` writes.** The passthrough requires no write enablement, write-specific profile allowlist, preview, confirmation, or local audit journal.
-- **Explicit read-only mode.** Set `ADO_AXI_READ_ONLY=1` (or `true`) to refuse Azure DevOps writes and the local configuration commands `config init` and `config add` with code `READ_ONLY`.
-  This covers raw `api` methods other than GET, HEAD, and OPTIONS and applies to dedicated write commands even when `ADO_AXI_WRITES=1`.
+- **Writes follow the account's permissions.** Work-item, PR, pipeline, repository, policy, and wiki mutations, `ref create|delete`, and raw `api` writes are allowed when no setting restricts them, and Azure DevOps decides with the account's permissions.
+  `ADO_AXI_WRITES=0` or `false` refuses them with code `WRITES_DISABLED`, and `1` or `true` allows them.
+  Any other value fails with `CONFIG_INVALID` and refuses the write.
+  Native read commands, including WIQL queries, and help always remain available.
+- **Raw `api` writes.** GET and HEAD are the only reads, and every other method, including OPTIONS, is a write.
+  The passthrough has no write-specific profile allowlist, preview, confirmation, or local audit journal.
+- **Explicit read-only mode.** Set `ADO_AXI_READ_ONLY=1` (or `true`) to refuse every Azure DevOps write and the local configuration commands `config init` and `config add` with code `READ_ONLY`, also when `ADO_AXI_WRITES=1`.
   The CLI refuses these writes before acquiring credentials or sending any request.
   Unset, empty, `0`, or `false` leaves the normal command rules in effect.
   Boolean words are case-insensitive, and any other value fails with `CONFIG_INVALID` when attempting a covered write.
   The built-in `ado-axi update` command can still update the CLI installation.
+- **Hosted runs.** Artium sets `ADO_AXI_HOSTED=1`.
+  A hosted run keeps the earlier rules: dedicated writes and `config init|add` need exactly `ADO_AXI_WRITES=1`, raw `api` writes are refused only by `ADO_AXI_READ_ONLY`, and raw OPTIONS stays a read.
+  A hosted run whose profile has no `showSecrets` setting prints its output as before, without the notice and with the tool's own token hidden in more forms, and an explicit `showSecrets` is followed.
+- **Secret values.** Fields that hold secrets, such as passwords, tokens, authorization data, and secret variable values, are shown as `***`, and the output then says once how to show them.
+  An empty value and a pipeline variable reference such as `password: $(name)` hold no secret and stay readable.
+  Add `"showSecrets": true` to the file profile, or set `ADO_AXI_SHOW_SECRETS=1` when no file profile is selected, to show them.
+  Signed link `sig=` values, URL user information, Authorization header values, private keys and JWTs inside text are also shown as `***`.
+  Raw `api` text that is not JSON, vendor error bodies and `pipeline logs` are printed with those values and `"password": "..."` or `password=...` secrets hidden.
+  With `showSecrets` off, raw `api` writes to routes that answer with a new token, such as `_apis/tokens`, are refused before sending.
+  Such a write is also refused when its path holds `..` or a backslash, in any encoding, because the route is then not certain.
+  The tool's own PAT or Azure CLI token is never shown, also not in its base64 forms.
 - **Missing flag values fail.** Value-taking flags such as `--if-rev`, `--old-object-id`, and context
   selectors require a value; a bare flag is a usage error (exit 2), not an omitted guard or selector.
 - **Policy is never bypassed.** `pr complete` sends the current source commit and separates
@@ -266,8 +278,9 @@ See [audit command reference](docs/AUDIT_READS.md) for every list/show command, 
 
 The package ships `command-effects.json`, which labels every command `read`, `write`, `local` or `dynamic`.
 `pnpm run effects` generates it from the write gate in `src/lib/writes.ts`, and a test fails when it is stale or when the help names a command it does not label.
-`config init` and `config add` are `local`: they write only the local profile file, and `ADO_AXI_WRITES=1` still gates them.
-`api` is `dynamic`: GET and HEAD are reads, and every other method is a write.
+`config init` and `config add` are `local`: they write only the local profile file, `ADO_AXI_READ_ONLY` refuses them, and `ADO_AXI_WRITES` gates them only in hosted runs.
+`api` is `dynamic`: GET and HEAD are reads, and every other method is a write, as `rawMethods` lists.
+A command or method without a label counts as a write, as the `unknown` entry says.
 Saving an attachment or artifact to a local file is labelled `write`.
 
 ## Design

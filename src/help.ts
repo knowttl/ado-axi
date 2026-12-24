@@ -61,7 +61,7 @@ const AUDIT_HELP: Record<string, string[]> = {
 };
 
 export const TOP_LEVEL_HELP = [
-  "Dedicated write commands require ADO_AXI_WRITES=1 (including config init|add). Raw api sends any method without enablement. Set ADO_AXI_READ_ONLY=1 to refuse Azure DevOps writes through raw api and dedicated commands, as well as config init and config add. Reads and help remain available.",
+  "Writes follow the Azure DevOps account's permissions. ADO_AXI_READ_ONLY=1 refuses every Azure DevOps write and config init|add, and ADO_AXI_WRITES=0 or false refuses dedicated and raw api writes (1 or true allows, other values are a configuration error). Raw api treats only GET and HEAD as reads. Hosted runs (ADO_AXI_HOSTED=1) need ADO_AXI_WRITES=1 for dedicated writes and config init|add. Secret values are shown as *** unless the profile sets showSecrets. Reads and help remain available.",
   "ado-axi                                  # dashboard: your work items, project-active PRs, recent runs",
   "ado-axi work-item list                   # open work items (WIQL under the hood)",
   "ado-axi work-item get <id>               # detail view [--comments] [--full]",
@@ -89,17 +89,17 @@ export const TOP_LEVEL_HELP = [
   "ado-axi pipeline list                    # pipeline definitions",
   "ado-axi pipeline runs [--pipeline <id>]  # recent runs [--result failed]",
   "ado-axi pipeline run --pipeline <id> --branch <branch>",
-  "ado-axi pipeline create|update|delete   # definition administration (writes default off)",
+  "ado-axi pipeline create|update|delete   # definition administration",
   "ado-axi pipeline build tag|cancel      # runs tag is an alias for build tag",
   "ado-axi pipeline folder list|create|delete",
   "ado-axi pipeline runs artifact list|download <run-id>",
-  "ado-axi pipeline release list|show|create # Classic releases; create requires writes enabled",
+  "ado-axi pipeline release list|show|create # Classic releases, create is a write",
   "ado-axi pipeline logs <run-id>           # [--log <id>] [--tail N] [--full] [--failed-only]",
   "ado-axi pipeline timeline <run-id>       # stages/jobs + failing steps with log ids",
   "ado-axi pipeline watch <run-id>          # [--interval 10] [--timeout 1800]",
   "ado-axi test results <run-id>            # failed tests of a pipeline run [--outcome all]",
   "ado-axi repo list                        # repositories [--name <filter>]",
-  "ado-axi repo create|update|delete|import # all mutations require ADO_AXI_WRITES=1",
+  "ado-axi repo create|update|delete|import # all mutations are writes",
   "ado-axi repo policy create|update|delete # configurations; revision prechecks and confirmed deletion",
   "ado-axi wiki list [--limit 100]         # project and code wikis",
   "ado-axi wiki page get|create|update --wiki <id|name> --path <page> # updates use ETag guards",
@@ -153,7 +153,7 @@ export const COMMAND_HELP: Record<string, string> = {
     'attach <id> --file <path> [--comment "..."] [--if-rev <n>] # upload then add a revision-guarded AttachedFile relation',
     "attachment get <id> --name <file> [--out <path>] [--force] # default ./<name>; refuses ambiguous names",
     "        Attachments: 25 MiB maximum in either direction; downloads never overwrite without --force and report SHA-256.",
-    "Writes: create, update, delete (including --destroy), comment, link add, link remove, attach. Default off; set ADO_AXI_WRITES=1 to enable.",
+    "Writes: create, update, delete (including --destroy), comment, link add, link remove, attach. ADO_AXI_READ_ONLY=1 or ADO_AXI_WRITES=0 refuses them.",
     "",
     "Examples:",
     "  ado-axi work-item list --assigned-to @me --state open",
@@ -252,7 +252,7 @@ export const COMMAND_HELP: Record<string, string> = {
     "release show <id> [--limit 100] [--full] # bounded collections; secret variables and URLs masked",
     "release create --definition <id> [--description <text>] [--draft true|false] [--artifacts '<JSON array>']",
     "  artifacts: [{\"alias\":\"_CI\",\"instanceReference\":{\"id\":\"42\"}}]; omit to use definition defaults",
-    "  release create requires ADO_AXI_WRITES=1; non-draft releases may trigger deployments",
+    "  release create is a write, and non-draft releases may trigger deployments",
     "  Artifact upload is not exposed: the Build Artifacts create API registers resources, not local file bytes.",
     "runs  [--pipeline <id>] [--branch <branch>] [--status <status>] [--result failed] [--limit 20]",
     "run   --pipeline <id> [--branch <branch>] [--variables '{\"k\":\"v\"}'] [--parameters '{\"k\":\"v\"}']",
@@ -390,6 +390,8 @@ export const COMMAND_HELP: Record<string, string> = {
     '  { "defaultProfile": "acme", "profiles": {',
     '      "acme": { "org": "acme", "project": "Platform", "auth": "az" },',
     '      "contoso": { "org": "contoso", "project": "Web", "auth": "pat", "patEnv": "ADO_CONTOSO_PAT" } } }',
+    'Add "showSecrets": true to a profile to show vendor secret values. Without a file profile, ADO_AXI_SHOW_SECRETS=1 does the same.',
+    "init and add change only the local file. ADO_AXI_READ_ONLY=1 refuses them, and hosted runs (ADO_AXI_HOSTED=1) also need ADO_AXI_WRITES=1.",
   ].join("\n"),
 };
 
@@ -402,12 +404,12 @@ for (const [command, lines] of Object.entries(AUDIT_HELP)) {
     "Lists default to --limit 100 and report omitted records; --full expands details without lifting limits.",
     "All audit commands accept --limit (also for nested detail collections) and --fields a,b on lists.",
     "Detail identifiers also accept --id <id>; membership --direction defaults to up.",
-    "Secret variables are masked; endpoint authorization, data, URLs, and agent capabilities are withheld, including --full.",
+    "Secret variables, endpoint authorization, data and URLs, and agent capabilities are shown as *** unless the profile sets showSecrets, including with --full.",
     "API error details are withheld to protect credentials. Empty lists report 0 of 0 and omitted: 0.",
   ].join("\n");
 }
 
-for (const command of ["pr", "pipeline", "repo", "ref", "wiki", "config"]) {
-  COMMAND_HELP[command] += "\nWrites default off: set ADO_AXI_WRITES=1 to enable mutations. Reads and help remain available.";
+for (const command of ["pr", "pipeline", "repo", "ref", "wiki"]) {
+  COMMAND_HELP[command] += "\nWrites follow the account's permissions. ADO_AXI_READ_ONLY=1, or ADO_AXI_WRITES=0 or false, refuses them. Hosted runs need ADO_AXI_WRITES=1. Reads and help remain available.";
 }
-COMMAND_HELP.api += "\nRaw API requests send every method, including implicit POST from a body or piped stdin, without ADO_AXI_WRITES=1. Set ADO_AXI_READ_ONLY=1 to refuse methods other than GET, HEAD, and OPTIONS.";
+COMMAND_HELP.api += "\nRaw API methods other than GET and HEAD are writes, including OPTIONS and implicit POST from a body or piped stdin. ADO_AXI_READ_ONLY=1 refuses them, and so does ADO_AXI_WRITES=0 or false outside hosted runs. With showSecrets off, secret fields and secrets in raw text are shown as ***, and a write to a route that answers with a new token is refused before sending. Outside hosted runs, a path that holds .. or a backslash, also percent-encoded, is refused before sending.";

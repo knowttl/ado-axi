@@ -7,7 +7,8 @@ import { resolveProfile } from "../lib/config.js";
 import { profileFromArgs } from "../lib/context.js";
 import { pickFields, truncate } from "../lib/format.js";
 import { readStdinIfPiped } from "../lib/stdin.js";
-import { assertNotReadOnly } from "../lib/writes.js";
+import { assertPlainRoute, assertSecretResultAllowed, hideRawJson } from "../lib/secrets.js";
+import { assertRawWriteAllowed, hosted, isRawWriteMethod } from "../lib/writes.js";
 
 const API_FLAGS = [
   "config",
@@ -193,7 +194,7 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
   const rawBody = flagString(args, "body");
   const input = flagString(args, "input");
   if (method === undefined && (rawBody !== undefined || input !== undefined)) method = "POST";
-  if (method !== undefined) assertNotReadOnly(!["GET", "HEAD", "OPTIONS"].includes(method));
+  if (method !== undefined) assertRawWriteAllowed(isRawWriteMethod(method));
 
   let body: unknown;
   if (rawBody !== undefined) {
@@ -255,7 +256,7 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
   }
 
   if (method === undefined) {
-    assertNotReadOnly(body !== undefined);
+    assertRawWriteAllowed(body !== undefined);
     method = body === undefined ? "GET" : "POST";
   }
 
@@ -281,6 +282,10 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
     host,
     raw,
   };
+
+  // A hosted run sends the path as release 1.x did.
+  if (!hosted()) assertPlainRoute(path);
+  assertSecretResultAllowed(profile, method, path);
 
   const paginate = flagBool(args, "paginate");
   if (paginate && (options.method !== "GET" || options.raw || body !== undefined)) {
@@ -316,7 +321,7 @@ export async function apiCommand(argv: string[]): Promise<Record<string, unknown
   if (paginate) return { request: { method: options.method, url }, pages };
 
   if (typeof result === "string") {
-    const text = truncate(result, flagBool(args, "full") ? Number.MAX_SAFE_INTEGER : 4000);
+    const text = truncate(hideRawJson(result), flagBool(args, "full") ? Number.MAX_SAFE_INTEGER : 4000);
     return { request: { method: options.method, url }, response: text.text };
   }
 

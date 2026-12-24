@@ -8,6 +8,7 @@ import { decode } from "@toon-format/toon";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wikiCommand } from "../src/commands/wiki.js";
 import { clearCredentialCache } from "../src/lib/auth.js";
+import { present, resetSecretState } from "../src/lib/secrets.js";
 
 const wikiId = "11111111-1111-4111-8111-111111111111";
 const repoId = "22222222-2222-4222-8222-222222222222";
@@ -93,8 +94,15 @@ describe("TD-065 wiki reads", () => {
       + `[entity](https&colon;//example.com/file?sv=1&amp;sig=${secret}) `
       + `[escaped](https\\://example.com/file?access\\_token=${secret})`;
     fetchMock.mockResolvedValueOnce(json({ ...page, content }, 200, { etag }));
+    vi.stubEnv("ADO_AXI_SHOW_SECRETS", "1");
+    resetSecretState();
     const result = await run(["page", "get", "--wiki", wikiId, "--path", "/Home", ...flags]);
+    vi.unstubAllEnvs();
+    resetSecretState();
     expect(result.page).toEqual({ id: page.id, path: page.path, etag, chars: content.length, content });
+    const hidden = present(result, true);
+    expect(JSON.stringify(hidden)).not.toContain(`sig=${secret}`);
+    expect(JSON.stringify(hidden)).not.toContain(`user:${secret}`);
   });
 });
 

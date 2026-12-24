@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { encode } from "@toon-format/toon";
 import { AxiError, runAxiCli } from "axi-sdk-js";
 import { normalizeArgv } from "../lib/argv.js";
-import { assertWritesEnabled, isWriteCommand } from "../lib/writes.js";
+import { present, presentLocal, redactOwnText, resetSecretState } from "../lib/secrets.js";
+import { assertCommandAllowed } from "../lib/writes.js";
 import { COMMAND_HELP, DESCRIPTION, TOP_LEVEL_HELP } from "../help.js";
 
 const USAGE_CODES = new Set([
@@ -33,10 +34,10 @@ function formatError(error: unknown): { output: string; exitCode: number } {
     const out: Record<string, unknown> = { error: error.message, code: error.code };
     if (error.code === "ATTACHMENT_UNLINKED" && "attachment" in error) out.attachment = error.attachment;
     if (error.suggestions.length > 0) out.help = error.suggestions;
-    return { output: `${encode(out)}\n`, exitCode: USAGE_CODES.has(error.code) ? 2 : 1 };
+    return { output: `${encode(present(out, true))}\n`, exitCode: USAGE_CODES.has(error.code) ? 2 : 1 };
   }
   const message = error instanceof Error ? error.message : String(error);
-  return { output: `${encode({ error: message, code: "UNKNOWN" })}\n`, exitCode: 1 };
+  return { output: `${encode({ error: redactOwnText(message), code: "UNKNOWN" })}\n`, exitCode: 1 };
 }
 
 const aliases: Record<string, string> = {
@@ -186,7 +187,10 @@ await runAxiCli({
   getCommandHelp: (command) => COMMAND_HELP[aliases[command] ?? command] ?? null,
   renderUnknownCommand: unknownCommand,
   formatError,
-  home: homeHandler,
+  home: async (args: string[]) => {
+    resetSecretState();
+    return present(await homeHandler(args)) as Awaited<ReturnType<typeof homeHandler>>;
+  },
   commands: Object.fromEntries(Object.entries({
     security: securityHandler,
     "service-endpoint": serviceEndpointHandler,
@@ -221,7 +225,10 @@ await runAxiCli({
     doctor: doctorHandler,
     config: configHandler,
   }).map(([command, handler]) => [command, async (args: string[]) => {
-    assertWritesEnabled(isWriteCommand(aliases[command] ?? command, args));
-    return handler(args);
+    resetSecretState();
+    assertCommandAllowed(aliases[command] ?? command, args);
+    // config reads and writes only the local profile file, so its output is no vendor output.
+    const output = await handler(args);
+    return (command === "config" ? presentLocal(output) : present(output)) as Awaited<ReturnType<typeof handler>>;
   }])),
 });

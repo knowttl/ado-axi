@@ -13,6 +13,8 @@ personal access token).
 Install globally for normal use with `npm install -g @knowttl/ado-axi`. If `ado-axi` is not on PATH, prefix commands with `npx -y @knowttl/ado-axi`.
 
 Before running mutations, check the [write controls for dedicated commands and raw `api`](README.md#behavior).
+Writes follow the account's permissions unless `ADO_AXI_READ_ONLY=1`, or `ADO_AXI_WRITES=0` (or `false`), refuses them.
+Raw `api` treats only GET and HEAD as reads.
 
 ## Orientation
 
@@ -79,8 +81,9 @@ ado-axi repo show <repository-name-or-id>
 `variable-group`, `agent`, `pool`, and `queue` also work as top-level commands.
 `security group membership list` aliases `security membership list`; `team list-member` aliases `team member list`.
 Secret variable values show `***` even under `--full` or `--fields value`.
-Service endpoint authorization, data, and URLs are withheld because they may embed credentials.
-Agent capabilities and API error details are withheld for the same reason.
+Service endpoint authorization, data, and URLs are shown as `***` because they may embed credentials.
+Agent capabilities are shown as `***` for the same reason, and API error details are withheld.
+A profile with `"showSecrets": true`, or `ADO_AXI_SHOW_SECRETS=1` without a file profile, shows these values.
 Lists count all server pages before returning, so small display limits can still require multiple GET requests.
 See [audit command reference](docs/AUDIT_READS.md).
 
@@ -235,10 +238,10 @@ ado-axi pipeline watch <run-id> [--interval 10] [--timeout 1800]
 
 See [pipeline administration](https://github.com/knowttl/ado-axi/blob/main/doc/pipeline-admin.md) for JSON definition requirements, revision guards, delete safety, tag aliases, folder limits, and examples (TD-065).
 
-Artifact list/download and Classic release list/show stay read-only remotely and work with writes disabled.
+Artifact list/download and Classic release list/show stay read-only remotely.
 Artifact download requires a user-selected `--out` file, caps at 100 MiB, reports bytes, and never overwrites without `--force`.
 Lists stay bounded under `--full`; release detail masks secret variables and URLs.
-Release create requires `ADO_AXI_WRITES=1` and may trigger deployments unless `--draft true` is selected.
+Release create is a write and may trigger deployments unless `--draft true` is selected.
 Optional `--artifacts` selects release artifact versions, for example `[{"alias":"_CI","instanceReference":{"id":"42"}}]`.
 Artifact upload is omitted because the Build Artifacts create API registers existing resources rather than accepting local file bytes.
 See [artifacts and releases](https://github.com/knowttl/ado-axi/blob/main/doc/artifacts-releases.md) for TD-065 slice 2 of 4.
@@ -282,7 +285,7 @@ ado-axi repo policy update <id> --policy-json '<changed fields JSON object>' [--
 ado-axi repo policy delete <id> --if-rev <n> --confirm-delete
 ```
 
-See [repository administration](https://github.com/knowttl/ado-axi/blob/main/doc/repository-admin.md) for write enablement, profile selection, policy JSON, import authentication, output masking, and concurrency limits.
+See [repository administration](https://github.com/knowttl/ado-axi/blob/main/doc/repository-admin.md) for write settings, profile selection, policy JSON, import authentication, output masking, and concurrency limits.
 
 `repo file` reads a single file straight from Azure DevOps: the default branch, a branch tip
 (`--ref`), or an exact revision (`--commit`). Use it for files outside the working copy — another
@@ -302,7 +305,7 @@ ado-axi wiki page create --wiki <id|name> --path <page> (--content <text> | --fi
 ado-axi wiki page update --wiki <id|name> --path <page> (--content <text> | --file <path>) [--if-match <etag>]
 ```
 
-Wiki list and page get work with writes disabled; page create/update require `ADO_AXI_WRITES=1`.
+Wiki list and page get are reads, and page create/update are writes.
 See [wiki commands](https://github.com/knowttl/ado-axi/blob/main/doc/wiki.md) for content output, list limits, creation safety, exact ETag handling, and TD-065 delivery scope.
 
 ## Escape hatch
